@@ -11,6 +11,7 @@ export function mountGalleryCursor(gallery: HTMLElement, queue: () => void) {
   let albumBounds: DOMRect | null = null;
   let x = 0, y = 0, cx = 0, cy = 0, rx = 0, ry = 0;
   let visible = false;
+  let lastFrame = 0;
 
   function clearTarget() {
     target?.style.removeProperty("--px");
@@ -30,6 +31,7 @@ export function mountGalleryCursor(gallery: HTMLElement, queue: () => void) {
   }
   function hide() {
     visible = false;
+    lastFrame = 0;
     clearTarget();
     clearAlbum();
     gallery.removeAttribute("data-edge-hover");
@@ -70,13 +72,17 @@ export function mountGalleryCursor(gallery: HTMLElement, queue: () => void) {
     layer.hidden = false;
     queue();
   }
-  function paint() {
+  function paint(now: number) {
     if (!visible || !layer) return false;
     const magnetic = !!target && !gallery.hasAttribute("data-folding");
     const tx = magnetic && bounds ? bounds.left + bounds.width / 2 : x;
     const ty = magnetic && bounds ? bounds.top + bounds.height / 2 : y;
-    cx += (x - cx) * .35; cy += (y - cy) * .35;
-    rx += (tx - rx) * .16; ry += (ty - ry) * .16;
+    const frames = lastFrame ? Math.min(64, now - lastFrame) / (1000 / 60) : 1;
+    lastFrame = now;
+    const crossGain = 1 - .65 ** frames;
+    const ringGain = 1 - .84 ** frames;
+    cx += (x - cx) * crossGain; cy += (y - cy) * crossGain;
+    rx += (tx - rx) * ringGain; ry += (ty - ry) * ringGain;
     cross.style.transform = `translate3d(${cx}px,${cy}px,0)`;
     ring.style.transform = `translate3d(${rx}px,${ry}px,0) scale(${magnetic ? 2.2 : 1})`;
     layer.toggleAttribute("data-magnet", magnetic);

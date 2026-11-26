@@ -11,6 +11,7 @@ const output = path.join(mobile, "www");
 await rm(output, { recursive: true, force: true });
 await mkdir(path.join(output, "art"), { recursive: true });
 await cp(path.join(root, "public/art/deck"), path.join(output, "art/deck"), { recursive: true });
+await cp(path.join(root, "public/art/vault"), path.join(output, "art/vault"), { recursive: true });
 execFileSync("pnpm", ["exec", "tsx", "mobile/export-library.ts"], { cwd: root, stdio: "inherit" });
 execFileSync(path.join(mobile, "node_modules/.bin/tailwindcss"), ["-i", "src/app/globals.css", "-o", "mobile/www/galley.css", "--minify"], { cwd: root, stdio: "inherit" });
 await copyFile(path.join(root, "src/app/about/profile.css"), path.join(output, "profile.css"));

@@ -77,7 +77,7 @@ function Archive({ library, category, search }: { library: Library; category?: s
 
 function ReadingPage({ library, page, MarkdownBody }: { library: Library; page: Article; MarkdownBody: typeof Markdown }) {
   const toc = extractToc(page.body);
-  return <div className="galley-paper-sheet galley-paper-reader"><div className="galley-page pb-12">
+  return <div className="galley-paper-sheet galley-paper-reader"><div className="galley-progress" aria-hidden="true" /><div className="galley-page pb-12">
     <Header library={library} />
     <article className="galley-article">
       <header className="galley-article-header"><h1 className="galley-title">{page.title}</h1>

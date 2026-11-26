@@ -23,7 +23,7 @@ export function PortfolioGallery({ name, role, posts, categories, social, messag
   const profileTitle = role?.replace(/^.*?\s*·\s*/, "").trim();
   const tokens = name.match(/[\p{Script=Latin}\p{N}\p{M}]+|\s+|./gu) ?? [];
   const links = [["#writing", "读文章"], ["#career", "工作轨迹"], ["#life-album", "生活相册"]];
-  return <GalleryTrack name={name}>
+  return <GalleryTrack>
     <section id="intro" className="galley-deck-frame galley-intro-sheet" aria-label="自我介绍">
       <Portrait name={name} />
       <div className="galley-intro-copy galley-intro-signature">
