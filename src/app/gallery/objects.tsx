@@ -44,19 +44,40 @@ export function Desk({ name, firstPost }: { name: string; firstPost?: { id: stri
 }
 
 export function ClockScene() {
-  const [time, setTime] = useState("");
+  const [clockState, setClockState] = useState({ time: "", phase: "day" });
   useEffect(() => {
-    const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Shanghai", hour12: false });
-    const refresh = () => setTime(clock.format(new Date()));
-    refresh();
-    const timer = window.setInterval(refresh, 15000);
-    return () => window.clearInterval(timer);
+    const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Shanghai", hourCycle: "h23" });
+    const requested = new URLSearchParams(window.location.search).get("scene");
+    const override = requested && ["day", "golden", "night"].includes(requested) ? requested : null;
+    let timer = 0;
+    function refresh() {
+      const now = new Date();
+      const time = clock.format(now);
+      const [hour, minute] = time.split(":").map(Number);
+      const minutes = hour * 60 + minute;
+      const phase = minutes < 360 || minutes >= 1140 ? "night" : minutes < 450 || minutes >= 1050 ? "golden" : "day";
+      setClockState({ time, phase: override ?? phase });
+      timer = window.setTimeout(refresh, 60000 - now.getSeconds() * 1000 - now.getMilliseconds());
+    }
+    function visibility() {
+      window.clearTimeout(timer);
+      if (!document.hidden) refresh();
+    }
+    visibility();
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", visibility);
+    };
   }, []);
-  return <div className="galley-clock-scene" onPointerMove={e => {
+  return <div className="galley-clock-scene" data-scene={clockState.phase} onPointerMove={e => {
+    if (e.pointerType === "touch" || !matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)").matches) return;
     const r = e.currentTarget.getBoundingClientRect();
-    e.currentTarget.style.setProperty("--light-x", Math.max(10, Math.min(90, 100 * (e.clientX - r.left) / r.width)) + "%");
-    e.currentTarget.style.setProperty("--light-y", Math.max(15, Math.min(85, 100 * (e.clientY - r.top) / r.height)) + "%");
+    e.currentTarget.style.setProperty("--light-x", Math.max(-r.width * .4, Math.min(r.width * .4, e.clientX - r.left - r.width / 2)) + "px");
+    e.currentTarget.style.setProperty("--light-y", Math.max(-r.height * .35, Math.min(r.height * .35, e.clientY - r.top - r.height / 2)) + "px");
   }} onPointerLeave={e => { e.currentTarget.style.removeProperty("--light-x"); e.currentTarget.style.removeProperty("--light-y"); }}>
-    <i aria-hidden="true"/><p>北京时间 <time>{time}</time></p>
+    <span className="galley-scene-golden" aria-hidden="true" />
+    <span className="galley-scene-night" aria-hidden="true" />
+    <i aria-hidden="true"/><p>北京时间 <time>{clockState.time}</time></p>
   </div>;
 }

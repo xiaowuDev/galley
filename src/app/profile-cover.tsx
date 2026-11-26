@@ -28,7 +28,7 @@ export function PortfolioGallery({ name, role, posts, categories, social, messag
       <div className="galley-intro-copy galley-intro-signature">
         <header>
           <h1 aria-label={name}>{tokens.map((token, i) => <span key={i} aria-hidden="true"
-            className={token.trim() ? undefined : "galley-ink-space"} style={{ "--i": i } as CSSProperties}>{token}</span>)}</h1>
+            className={token.trim() ? undefined : "galley-ink-space"} style={{ "--i": i } as CSSProperties}><span className="galley-signature-glyph">{token}</span></span>)}</h1>
           <p>{profileTitle || "个人博客"}</p>
         </header>
         <p>Java · Python · Rust · NestJS · Taro</p>
