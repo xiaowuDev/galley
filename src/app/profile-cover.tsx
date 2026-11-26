@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { GalleryTrack } from "./gallery/track";
 import { Portrait } from "./gallery/portrait";
+import { VaultScrub } from "./gallery/vault-scrub";
 import { LifeAlbum } from "./gallery/life-album";
 import { Career } from "./gallery/career";
 import { ClockScene, Desk } from "./gallery/objects";
@@ -43,8 +44,7 @@ export function PortfolioGallery({ name, role, posts, categories, social, messag
     <Career />
     <section className="galley-deck-frame galley-desk-sheet" aria-label="书桌"><Desk name={name} firstPost={posts[0]} /></section>
     <section id="tech-stack" className="galley-deck-frame galley-word-sheet" aria-label="技术与框架">
-      <Link href="/stack" className="galley-word-link galley-vault-link"><span>Vault</span>
-        <div className="galley-vault-strip" aria-hidden="true">Java　 /　 NestJS　 /　 Python　 /　 Rust　 /　 Taro</div><small>技术与框架 ↗</small></Link>
+      <VaultScrub />
     </section>
     <LifeAlbum />
     <section className="galley-deck-frame" aria-label="北京时间"><ClockScene /></section>

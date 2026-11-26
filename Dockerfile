@@ -37,7 +37,8 @@ COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
 # GALLEY_STANDALONE 让 Next.js 产出可以独立运行的目录（.next/standalone）。
 # 构建过程会打开一次数据库，给它一个临时目录，不带进最后的镜像。
-RUN GALLEY_STANDALONE=1 GALLEY_DATA_DIR=/tmp/galley-build pnpm build
+RUN GALLEY_STANDALONE=1 GALLEY_DATA_DIR=/tmp/galley-build pnpm build \
+  && node scripts/complete-standalone.mjs
 
 # ---- 运行 ----
 FROM node:22-bookworm-slim AS run

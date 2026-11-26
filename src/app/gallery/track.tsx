@@ -58,11 +58,13 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
     let pinned = false, returning = false, inView = true;
     let unfoldStart: number | null = null;
     let releaseAngle = 0, angle = 0, phaseTime = 0, rate = 1, lastPaint = 0;
+    let clipDirty = true;
     let lastFold = -1, currentPosition = 0, foldProgress = 0, lastPosition = NaN;
     let lastScrollY = window.scrollY, lastScrollTime = performance.now(), velocity = 0;
-    let snapTimer = 0, wheelTime = -Infinity, wheelOrigin = 0, inTouch = false;
-    let touch: { x: number; y: number; originX: number; originY: number; scroll: number; index: number; time: number; speed: number; moved: boolean } | null = null;
-    let snap: { target: number; delta: number; speed: number; start: number } | null = null;
+    let snapTimer = 0, wheelTime = -Infinity, wheelOrigin = 0, clickGuardUntil = 0;
+    let drag: { id: number; x: number; y: number; startY: number; index: number; axis: "x" | "y" | null; last: number; time: number; speed: number } | null = null;
+    let snap: { target: number; delta: number; start: number; duration: number; slope: number } | null = null;
+    const offsets = cards.map(() => NaN);
     const cursor = mountGalleryCursor(el, queue);
     const anchorFor = (index: number) => layout.current.top + index * layout.current.step;
     function cancelSnap() { window.clearTimeout(snapTimer); snap = null; }
@@ -74,13 +76,14 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
       el!.removeAttribute("data-spinning");
       if (paused.current) { paused.current = false; setPauseLabel(false); }
     }
-    function align(index: number, smooth: boolean, speed = 0) {
+    function align(index: number, smooth: boolean, speed = 0, duration = 280) {
       cancelSnap();
       const target = anchorFor(Math.max(0, Math.min(last, index)));
       if (!smooth || reduced.matches || Math.abs(target - scrollY) < 2) {
         window.scrollTo({ top: target, behavior: "instant" });
       } else {
-        snap = { target, delta: scrollY - target, speed, start: performance.now() };
+        const delta = target - scrollY;
+        snap = { target, delta, duration, start: performance.now(), slope: Math.max(0, Math.min(2, speed * duration / delta)) };
       }
       queue();
     }
@@ -118,11 +121,10 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
       const railLength = step * last;
       if (cursor.paint()) queue();
       if (snap) {
-        const elapsed = Math.max(0, now - snap.start);
-        const rest = (snap.delta + (snap.speed + .012 * snap.delta) * elapsed) * Math.exp(-.012 * elapsed);
-        const done = Math.abs(rest) < .5 || elapsed > 1200;
-        window.scrollTo({ top: snap.target + (done ? 0 : rest), behavior: "instant" });
-        if (done) snap = null; else queue();
+        const t = Math.min(1, Math.max(0, now - snap.start) / snap.duration);
+        const rest = (1 - t) ** 2 * (1 + (2 - snap.slope) * t);
+        window.scrollTo({ top: snap.target - snap.delta * rest, behavior: "instant" });
+        if (t === 1) snap = null; else queue();
       }
       let travel = Math.max(0, window.scrollY - top);
       if (unfoldStart !== null) {
@@ -157,10 +159,12 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
       }
       if (lastPosition === position && lastFold === fold && unfoldStart === null) return;
       lastPosition = position;
+      const leavingFold = lastFold > 0 && fold === 0;
       const halfAngle = Math.PI / cards.length - .008;
       const chord = 2 * radius * 1.022 * Math.sin(halfAngle);
       const scale = 1 + (chord / cardWidth - 1) * fold;
-      if (fold !== lastFold) {
+      if (clipDirty || fold !== lastFold) {
+        clipDirty = false;
         el!.style.setProperty("--fold-clip", reelOutline(cardWidth, cardHeight, radius, halfAngle, scale, fold));
         lastFold = fold;
       }
@@ -168,6 +172,8 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
       belt!.style.transform = `translate3d(${horizontal ? shift : 0}px,${horizontal ? 0 : shift}px,0)`;
       active.current = Math.round(position);
       cards.forEach((card, index) => {
+        card.toggleAttribute("data-distant", fold === 0 && Math.abs(index - position) > 1.8);
+        if (card.inert !== (fold > .12)) card.inert = fold > .12;
         if (fold > 0) {
           // Each panel's center travels from its place on the rail to a tangent on the reel.
           const turn = (index - last) * 2 * Math.PI / cards.length + spin;
@@ -176,14 +182,15 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
           const dy = (-Math.cos(turn) * radius - (horizontal ? 0 : offset)) * fold;
           card.style.transform = `translate3d(${dx}px,${dy}px,0) rotate(${turn * fold}rad) scale(${scale}) rotateX(${58 * fold}deg)`;
         } else {
-          card.style.removeProperty("transform");
+          if (leavingFold) card.style.removeProperty("transform");
           const offset = Math.max(-1, Math.min(1, position - index));
+          if (offset === offsets[index]) return;
+          offsets[index] = offset;
           card.style.setProperty("--shift", String(horizontal ? offset : 0));
           card.style.setProperty("--shift-y", String(horizontal ? offset * .45 : offset));
           card.style.setProperty("--away", String(Math.min(1, Math.abs(index - position))));
           card.style.setProperty("--yaw", offset * 2.2 + "deg");
         }
-        if (card.inert !== (fold > .12)) card.inert = fold > .12;
       });
       el!.toggleAttribute("data-folding", fold > 0);
       el!.toggleAttribute("data-reel", fold >= .94);
@@ -197,7 +204,9 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
       const top = el!.getBoundingClientRect().top + scrollY;
       cardWidth = first.offsetWidth;
       cardHeight = first.offsetHeight;
-      lastFold = -1;
+      clipDirty = true;
+      offsets.fill(NaN);
+      lastPosition = NaN;
       radius = Math.min(stage.clientWidth * .39, stage.clientHeight * .345);
       tail = stage.clientHeight * .9;
       const previous = layout.current;
@@ -222,72 +231,109 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
       const index = cards.findIndex(card => card.id && "#" + card.id === link.hash);
       if (index < 0) return;
       event.preventDefault();
-      if (location.hash !== link.hash) history.pushState(history.state, "", link.hash);
+      if (location.hash !== link.hash) history.replaceState(history.state, "", link.hash);
       go(index);
     }
     function wheel(event: WheelEvent) {
       if (event.ctrlKey) return;
-      const sideways = Math.abs(event.deltaX) > Math.abs(event.deltaY);
-      const delta = (sideways ? event.deltaX : event.deltaY) * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? stage.clientHeight : 1);
+      const sideways = Math.abs(event.deltaX) > 1.45 * Math.abs(event.deltaY);
+      const units = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? stage.clientHeight : 1;
+      const delta = (sideways ? event.deltaX : event.deltaY) * units;
+      const now = performance.now();
       if (reelInput(delta)) { event.preventDefault(); return; }
       cancelSnap();
       if (delta > 0) returning = false;
-      const now = performance.now();
       if (now - wheelTime > 180) {
         wheelOrigin = scrollY;
         wheelTime = now;
       }
       const budget = layout.current.step * 2;
       const target = Math.max(wheelOrigin - budget, Math.min(wheelOrigin + budget, scrollY + delta));
-      if ((sideways && layout.current.horizontal) || Math.abs(target - scrollY - delta) > 1) {
+      if (sideways || Math.abs(target - scrollY - delta) > 1) {
         event.preventDefault(); window.scrollTo({ top: target, behavior: "instant" });
       }
     }
     function onScroll() {
       const now = performance.now(), y = window.scrollY;
-      if (!snap && !pinned && !inTouch && unfoldStart === null && !returning && y >= anchorFor(0) && y <= anchorFor(last)) {
+      if (!snap && !pinned && !drag && unfoldStart === null && !returning && y >= anchorFor(0) && y <= anchorFor(last)) {
         velocity = Math.max(-3, Math.min(3, (y - lastScrollY) / Math.max(1, now - lastScrollTime)));
         window.clearTimeout(snapTimer);
         snapTimer = window.setTimeout(() => {
-          if (foldProgress > 0 || pinned || inTouch || unfoldStart !== null) return;
+          if (foldProgress > 0 || pinned || drag || unfoldStart !== null) return;
           const index = Math.round((scrollY - layout.current.top) / layout.current.step);
-          if (Math.abs(scrollY - anchorFor(index)) >= 2) align(index, true, velocity);
-        }, 200);
+          if (Math.abs(scrollY - anchorFor(index)) >= 2) align(index, true, velocity, 78);
+        }, 48);
       }
       lastScrollY = y; lastScrollTime = now; queue();
     }
-    function touchStart(event: TouchEvent) {
+    function pointerDown(event: PointerEvent) {
+      if (!event.isPrimary) { cancelDrag(); return; }
+      clickGuardUntil = 0;
+      const target = event.target as Element;
+      if (event.button !== 0 || target.closest(".galley-deck-nav,input,textarea,select,[contenteditable=true],[data-resize]")) return;
+      if (event.pointerType !== "touch" && target.closest(".galley-deck-portrait,.galley-desk-object")) return;
       cancelSnap();
-      const f = event.touches[0];
-      inTouch = event.touches.length === 1 && !(event.target as Element).closest(".galley-deck-portrait,.galley-desk-object,.galley-deck-nav");
-      touch = inTouch ? { x:f.clientX, y:f.clientY, originX:f.clientX, originY:f.clientY, scroll:scrollY,
-        index:active.current, time:performance.now(), speed:0, moved:false } : null;
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, startY: scrollY,
+        index: active.current, axis: null, last: 0, speed: 0, time: performance.now() };
     }
-    function touchMove(event: TouchEvent) {
-      if (!touch || event.touches.length !== 1) { touch = null; inTouch = false; return; }
-      const f = event.touches[0], now = performance.now();
-      const sideways = layout.current.horizontal && Math.abs(f.clientX-touch.originX) > Math.abs(f.clientY-touch.originY);
-      const delta = sideways ? touch.x-f.clientX : touch.y-f.clientY;
-      const total = sideways ? touch.originX-f.clientX : touch.originY-f.clientY;
-      touch.x = f.clientX; touch.y = f.clientY;
-      touch.speed = Math.max(-3,Math.min(3,delta/Math.max(1,now-touch.time)));
-      touch.time = now;
-      if (!touch.moved && Math.abs(total) < 8) return;
-      touch.moved = true;
-      if (event.cancelable) event.preventDefault();
-      if (reelInput(delta)) return;
-      if (delta > 0) returning = false;
-      const lower = anchorFor(Math.max(0,touch.index-1));
-      const upper = touch.index === last ? anchorFor(last)+tail : anchorFor(touch.index+1);
-      window.scrollTo({ top: Math.max(lower,Math.min(upper,touch.scroll+total)), behavior:"instant" });
-    }
-    function touchEnd() {
-      inTouch = false;
-      if (touch?.moved && !returning && !pinned && unfoldStart === null && scrollY <= anchorFor(last)+1) {
-        const projected = (scrollY - layout.current.top + 180 * touch.speed) / layout.current.step;
-        align(Math.max(touch.index-1,Math.min(touch.index+1,Math.round(projected))), true);
+    function pointerMove(event: PointerEvent) {
+      if (!drag || event.pointerId !== drag.id) return;
+      const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+      if (!drag.axis) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < 9) return;
+        drag.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+        if (drag.axis === "y" && event.pointerType === "mouse") { cancelDrag(); return; }
+        el!.setPointerCapture(event.pointerId);
+        el!.setAttribute("data-dragging", "");
       }
-      touch = null;
+      const travel = drag.axis === "x" ? -dx : -dy;
+      const delta = travel - drag.last, now = performance.now();
+      drag.speed = Math.max(-3, Math.min(3, delta / Math.max(1, now - drag.time)));
+      drag.time = now; drag.last = travel;
+      if (!delta || (drag.axis === "x" ? pinned || unfoldStart !== null : reelInput(delta))) return;
+      if (delta > 0) returning = false;
+      const lower = anchorFor(Math.max(0, drag.index - 1));
+      const upper = drag.index === last && drag.axis === "y" ? anchorFor(last) + tail : anchorFor(Math.min(last, drag.index + 1));
+      window.scrollTo({ top: Math.max(lower, Math.min(upper, drag.startY + travel)), behavior: "instant" });
+    }
+    function cancelDrag() {
+      const id = drag?.id;
+      drag = null;
+      if (id !== undefined && el!.hasPointerCapture(id)) el!.releasePointerCapture(id);
+      el!.removeAttribute("data-dragging");
+    }
+    function pointerUp(event: PointerEvent) {
+      if (!drag || event.pointerId !== drag.id) return;
+      const gesture = drag;
+      cancelDrag();
+      if (!gesture.axis) return;
+      clickGuardUntil = performance.now() + 400;
+      const dx = event.clientX - gesture.x;
+      if (gesture.axis === "x") {
+        if (pinned && dx >= 32) unfold();
+        else if (!pinned && unfoldStart === null) {
+          returning = false;
+          const direction = Math.abs(dx) >= 32 ? -Math.sign(dx) : 0;
+          align(gesture.index + direction, true, gesture.speed, 130);
+        }
+        return;
+      }
+      if (returning || pinned || unfoldStart !== null) return;
+      if (scrollY <= anchorFor(last) + 1) {
+        const projected = (scrollY - layout.current.top + 180 * gesture.speed) / layout.current.step;
+        align(Math.max(gesture.index - 1, Math.min(gesture.index + 1, Math.round(projected))), true, gesture.speed, 130);
+      }
+    }
+    function ownDrag(event: TouchEvent) {
+      // Nested scroll containers can otherwise cancel the pointer stream on iOS and Chrome.
+      if (!drag || event.touches.length !== 1 || !event.cancelable) return;
+      const touch = event.touches[0];
+      if (drag.axis || Math.max(Math.abs(touch.clientX - drag.x), Math.abs(touch.clientY - drag.y)) >= 9) event.preventDefault();
+    }
+    function guardClick(event: MouseEvent) {
+      if (event.detail && performance.now() < clickGuardUntil) {
+        event.preventDefault(); event.stopImmediatePropagation(); clickGuardUntil = 0;
+      }
     }
     function changeMotion() {
       if (reduced.matches) { angle = phaseTime = 0; viewport.style.removeProperty("transform"); stage.style.removeProperty("--reel-scale"); }
@@ -326,10 +372,13 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
     window.addEventListener("hashchange", followHash);
     el.addEventListener("click", followFrameLink);
     el.addEventListener("wheel", wheel, { passive: false });
-    el.addEventListener("touchstart", touchStart, { passive: true });
-    el.addEventListener("touchmove", touchMove, { passive: false });
-    el.addEventListener("touchend", touchEnd);
-    el.addEventListener("touchcancel", touchEnd);
+    el.addEventListener("pointerdown", pointerDown);
+    window.addEventListener("pointermove", pointerMove, { passive: true });
+    window.addEventListener("pointerup", pointerUp);
+    window.addEventListener("pointercancel", cancelDrag);
+    window.addEventListener("blur", cancelDrag);
+    el.addEventListener("touchmove", ownDrag, { passive: false });
+    el.addEventListener("click", guardClick, true);
     document.addEventListener("visibilitychange", visibility);
     window.addEventListener("keydown", keys);
     reduced.addEventListener("change", changeMotion);
@@ -340,10 +389,15 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
       resetReelState();
       navigate.current = repaint.current = () => {};
       reduced.removeEventListener("change", changeMotion);
-      el.removeEventListener("touchstart", touchStart);
-      el.removeEventListener("touchmove", touchMove);
-      el.removeEventListener("touchend", touchEnd);
-      el.removeEventListener("touchcancel", touchEnd);
+      cancelDrag();
+      el.removeAttribute("data-enhanced");
+      el.removeEventListener("pointerdown", pointerDown);
+      window.removeEventListener("pointermove", pointerMove);
+      window.removeEventListener("pointerup", pointerUp);
+      window.removeEventListener("pointercancel", cancelDrag);
+      window.removeEventListener("blur", cancelDrag);
+      el.removeEventListener("touchmove", ownDrag);
+      el.removeEventListener("click", guardClick, true);
       document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("keydown", keys);
       window.removeEventListener("scroll", onScroll); window.removeEventListener("resize", measure); window.removeEventListener("hashchange", followHash);

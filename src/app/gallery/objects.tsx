@@ -12,8 +12,9 @@ function DeskObject({ className, href, label, children }: { className: string; h
   return <div className={"galley-desk-object " + className} ref={node} style={{ translate: offset[0] + "px " + offset[1] + "px" }}
     onPointerDown={e => {
       if (e.button !== 0) return;
-      (e.target as Element).setPointerCapture(e.pointerId);
       moved.current = false;
+      if (e.pointerType === "touch" && e.currentTarget.closest(".galley-gallery[data-enhanced]")) return;
+      (e.target as Element).setPointerCapture(e.pointerId);
       drag.current = { x: e.clientX, y: e.clientY, dx: offset[0], dy: offset[1] };
     }} onPointerMove={e => {
       const g = drag.current, box = node.current;

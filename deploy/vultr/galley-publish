@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+case "${1-}" in
+  status) action=status ;;
+  *) revision=$(git rev-parse --verify "${1:-HEAD}^{commit}")
+     action="deploy $revision" ;;
+esac
+exec ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+  -o UserKnownHostsFile="$HOME/.ssh/galley_vultr_known_hosts" \
+  -i "$HOME/.ssh/galley_vultr_publish" root@45.32.79.121 "$action"
