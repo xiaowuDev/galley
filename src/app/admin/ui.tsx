@@ -46,7 +46,7 @@ export function toneFor(text: string): Tone {
 // ---- 按钮和输入框 ----------------------------------------------------------
 
 export const BUTTON = {
-  base: "inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-[background-color,color,transform,box-shadow] duration-100 active:scale-[0.98] focus-visible:outline-none focus-visible:shadow-[0_0_0_3px_var(--a-primary-soft)] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100",
+  base: "inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap pointer-coarse:min-h-11 transition-[background-color,color,transform,box-shadow] duration-100 active:scale-[0.98] focus-visible:outline-none focus-visible:shadow-[0_0_0_3px_var(--a-primary-soft)] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100",
   primary: "bg-a-primary text-white shadow-[inset_0_0_0_1px_rgb(15_15_15/0.1),0_1px_2px_rgb(15_15_15/0.1)] hover:bg-a-primary-strong",
   secondary: "bg-a-surface text-a-text shadow-[inset_0_0_0_1px_var(--a-border),0_1px_2px_rgb(15_15_15/0.04)] hover:bg-a-subtle",
   danger: "bg-a-danger text-white shadow-[inset_0_0_0_1px_rgb(15_15_15/0.1),0_1px_2px_rgb(15_15_15/0.1)] hover:opacity-90",
@@ -63,7 +63,7 @@ export const ROW_LINK =
   "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-sm whitespace-nowrap text-a-muted transition-colors duration-100 hover:bg-a-subtle hover:text-a-text";
 
 export const INPUT =
-  "w-full rounded-md bg-a-subtle/70 px-3 py-1.5 text-sm text-a-text shadow-[inset_0_0_0_1px_var(--a-border)] transition-shadow duration-100 placeholder:text-a-muted focus:bg-a-surface focus:outline-none focus:shadow-[inset_0_0_0_1px_var(--a-primary),0_0_0_3px_var(--a-primary-soft)]";
+  "w-full rounded-md bg-a-subtle/70 px-3 py-1.5 text-sm pointer-coarse:min-h-11 pointer-coarse:text-base text-a-text shadow-[inset_0_0_0_1px_var(--a-border)] transition-shadow duration-100 placeholder:text-a-muted focus:bg-a-surface focus:outline-none focus:shadow-[inset_0_0_0_1px_var(--a-primary),0_0_0_3px_var(--a-primary-soft)]";
 
 // ---- 图标 ------------------------------------------------------------------
 
@@ -88,7 +88,7 @@ export function PageHeader({ title, description, actions }: { title: string; des
         <h1 className="text-[2rem] font-bold leading-tight tracking-tight">{title}</h1>
         {description && <p className="mt-2 max-w-2xl leading-relaxed text-a-muted">{description}</p>}
       </div>
-      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+      {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }

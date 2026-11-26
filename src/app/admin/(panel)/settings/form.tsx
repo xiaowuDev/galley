@@ -31,10 +31,10 @@ export function SettingsForm({ settings }: { settings: SiteSettings }) {
       <Field label="网站名" hint="显示在每个页面的左上角、浏览器标签和订阅源里。">
         <input name="name" required maxLength={40} defaultValue={settings.name} className={INPUT} />
       </Field>
-      <Field label="一句话介绍" hint="给搜索引擎和订阅源用，不显示在页面上。可以不填。">
+      <Field label="一句话介绍" hint="显示在首页，也用于搜索引擎和订阅源。可以不填。">
         <textarea name="description" rows={2} maxLength={200} defaultValue={settings.description} className={`${INPUT} resize-none`} />
       </Field>
-      <Field label="作者" hint="订阅源里的署名。可以不填。">
+      <Field label="作者" hint="显示在首页中央、文章署名和订阅源里。可以不填。">
         <input name="author" maxLength={60} defaultValue={settings.author} className={INPUT} />
       </Field>
       <Field label="网站地址" hint="读者访问这个站用的地址，例如 https://example.com。订阅源和站点地图里的链接以它开头；不填时用访问时的地址。">

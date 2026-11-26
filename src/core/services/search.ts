@@ -1,6 +1,7 @@
 import { and, desc, eq } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { categories, documentRevisions, documents } from "../db/schema";
+import { splitWrittenDate, type WrittenDate } from "../markup/parse";
 import { plainText } from "../markup/text";
 
 /**
@@ -16,6 +17,7 @@ export type SearchResult = {
   /** 命中位置附近的一段文字；只在标题里命中时是文章的摘要 */
   snippet: string;
   publishedAt: Date | null;
+  writtenDate?: WrittenDate;
   categoryName: string | null;
 };
 
@@ -71,11 +73,18 @@ export function searchPublished(db: Db, query: string, limit = 30): SearchResult
         score += hit;
       }
       const snippet = snippetAround(text, lower, terms) || row.summary;
-      return { score, result: { slug: row.slug, title: row.title, snippet, publishedAt: row.publishedAt, categoryName: row.categoryName } };
+      return { score, row, snippet };
     })
     .filter((x) => x !== undefined)
     // sort 是稳定的：分数相同的保持"新的在前"。
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
-    .map((x) => x.result);
+    .map(({ row, snippet }) => ({
+      slug: row.slug,
+      title: row.title,
+      snippet,
+      publishedAt: row.publishedAt,
+      writtenDate: splitWrittenDate(row.body).writtenDate,
+      categoryName: row.categoryName,
+    }));
 }

@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import "katex/dist/katex.min.css";
 import "./globals.css";
+import "./about/profile.css";
 import { loadSite } from "./site";
 
 const geistMono = Geist_Mono({
@@ -40,7 +41,7 @@ async function WaitForRequest() {
  * 作用和 reader-settings.tsx 里的 apply 一样，只是要在页面显示之前运行，所以写成一段内联的小脚本。
  * 后台不受影响。
  */
-const APPLY_READER_SETTINGS = `try{if(!location.pathname.startsWith("/admin")){var s=JSON.parse(localStorage.getItem("galley-reader")||"{}"),d=document.documentElement;if(s.size==="s"||s.size==="l")d.dataset.readerSize=s.size;if(s.theme==="light"||s.theme==="dark")d.dataset.readerTheme=s.theme}}catch(e){}`;
+const APPLY_READER_SETTINGS = `document.documentElement.toggleAttribute("data-skip-intro",!!location.hash && location.hash !== "#intro");try{if(!location.pathname.startsWith("/admin")){var s=JSON.parse(localStorage.getItem("galley-reader")||"{}"),d=document.documentElement;if(s.size==="s"||s.size==="l")d.dataset.readerSize=s.size;if(s.theme==="light"||s.theme==="dark")d.dataset.readerTheme=s.theme}}catch(e){}`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

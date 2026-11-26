@@ -9,9 +9,9 @@ import { forbidden, invalid } from "../errors";
 export type SiteSettings = {
   /** 网站名，显示在每个页面的左上角、浏览器标签和订阅源里 */
   name: string;
-  /** 一句话介绍，给搜索引擎和订阅源用，不显示在页面上 */
+  /** 一句话介绍，用于首页、搜索引擎和订阅源 */
   description: string;
-  /** 作者署名，用在订阅源里 */
+  /** 作者署名，用于首页、文章和订阅源 */
   author: string;
   /** 网站对外的地址，例如 https://example.com。订阅源和站点地图里的链接以它开头 */
   url: string;

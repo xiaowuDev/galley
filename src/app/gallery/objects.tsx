@@ -1,0 +1,62 @@
+"use client";
+
+import { ViewTransition, useEffect, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { ArrowUpRight, BookOpen, Search } from "lucide-react";
+
+function DeskObject({ className, href, label, children }: { className: string; href: string; label: string; children: ReactNode }) {
+  const node = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; y: number; dx: number; dy: number } | null>(null);
+  const moved = useRef(false);
+  const [offset, setOffset] = useState([0, 0]);
+  return <div className={"galley-desk-object " + className} ref={node} style={{ translate: offset[0] + "px " + offset[1] + "px" }}
+    onPointerDown={e => {
+      if (e.button !== 0) return;
+      (e.target as Element).setPointerCapture(e.pointerId);
+      moved.current = false;
+      drag.current = { x: e.clientX, y: e.clientY, dx: offset[0], dy: offset[1] };
+    }} onPointerMove={e => {
+      const g = drag.current, box = node.current;
+      if (!g || !box || !box.parentElement) return;
+      const dx = e.clientX - g.x, dy = e.clientY - g.y;
+      if (Math.hypot(dx,dy) < 6 && !moved.current) return;
+      moved.current = true;
+      setOffset([
+        Math.max(-box.offsetLeft, Math.min(box.parentElement.clientWidth - box.offsetLeft - box.offsetWidth, g.dx + dx)),
+        Math.max(-box.offsetTop, Math.min(box.parentElement.clientHeight - box.offsetTop - box.offsetHeight, g.dy + dy)),
+      ]);
+    }} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
+    onClickCapture={e => { if (moved.current) { e.preventDefault(); moved.current = false; } }}>
+    <Link href={href} aria-label={label} draggable={false}>{children}</Link>
+  </div>;
+}
+
+export function Desk({ name, firstPost }: { name: string; firstPost?: { id: string; title: string; slug: string } }) {
+  return <>
+    <DeskObject href="/stack" label="打开技术与框架" className="galley-desk-ticket"><b>FULL STACK</b><small>Java / Python / Rust</small></DeskObject>
+    <DeskObject href="#intro" label="查看自我介绍" className="galley-desk-tag"><small>自我介绍</small><b>{name}</b></DeskObject>
+    <DeskObject href="/notes" label="查看全部文章" className="galley-desk-card"><span>文章索引</span><i aria-hidden="true" /></DeskObject>
+    <DeskObject href={firstPost ? "/posts/" + firstPost.slug : "/notes"} label={firstPost?.title ?? "打开手记"} className="galley-desk-book"><BookOpen aria-hidden="true"/>
+      {firstPost ? <ViewTransition name={`post-title-${firstPost.id}`} share="morph-title" default="none"><span>{firstPost.title}</span></ViewTransition> : <span>写作手记</span>}</DeskObject>
+    <DeskObject href="/search" label="搜索本站" className="galley-desk-loupe"><Search aria-hidden="true" /></DeskObject>
+    <DeskObject href="/notes" label="按分类浏览文章" className="galley-desk-print"><i /><small>文章树 <ArrowUpRight size={11}/></small></DeskObject>
+  </>;
+}
+
+export function ClockScene() {
+  const [time, setTime] = useState("");
+  useEffect(() => {
+    const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Shanghai", hour12: false });
+    const refresh = () => setTime(clock.format(new Date()));
+    refresh();
+    const timer = window.setInterval(refresh, 15000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return <div className="galley-clock-scene" onPointerMove={e => {
+    const r = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty("--light-x", Math.max(10, Math.min(90, 100 * (e.clientX - r.left) / r.width)) + "%");
+    e.currentTarget.style.setProperty("--light-y", Math.max(15, Math.min(85, 100 * (e.clientY - r.top) / r.height)) + "%");
+  }} onPointerLeave={e => { e.currentTarget.style.removeProperty("--light-x"); e.currentTarget.style.removeProperty("--light-y"); }}>
+    <i aria-hidden="true"/><p>北京时间 <time>{time}</time></p>
+  </div>;
+}

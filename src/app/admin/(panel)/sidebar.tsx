@@ -43,7 +43,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
 
 const ITEMS = GROUPS.flatMap((group) => group.items);
 
-const ITEM = "relative flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors duration-150";
+const ITEM = "relative flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors duration-150 pointer-coarse:min-h-11";
 
 const SLIDE = "260ms cubic-bezier(0.22, 1, 0.36, 1)";
 
@@ -153,8 +153,8 @@ export function Sidebar() {
   }, [place]);
 
   return (
-    <aside className="border-b border-a-border bg-a-sidebar lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:border-b-0 lg:border-r">
-      <div className="flex shrink-0 items-center gap-2.5 px-5 py-4">
+    <aside className="grid grid-cols-[1fr_auto] items-center border-b border-a-border bg-a-sidebar lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:items-stretch lg:border-b-0 lg:border-r">
+      <div className="flex shrink-0 items-center gap-2.5 px-4 py-3 lg:px-5 lg:py-4">
         <GalleyMark size={28} />
         <span className="font-semibold">Galley</span>
         <span className="text-xs text-a-muted">后台</span>
@@ -166,7 +166,8 @@ export function Sidebar() {
       */}
       <nav
         ref={navRef}
-        className="relative flex gap-1 overflow-x-auto px-3 pb-3 lg:min-h-0 lg:flex-1 lg:flex-col lg:gap-5 lg:overflow-x-hidden lg:overflow-y-auto lg:overscroll-contain lg:pb-4"
+        aria-label="后台导航"
+        className="relative col-span-2 row-start-2 flex min-w-0 gap-1 overflow-x-auto px-3 pb-3 lg:min-h-0 lg:flex-1 lg:flex-col lg:gap-5 lg:overflow-x-hidden lg:overflow-y-auto lg:overscroll-contain lg:pb-4"
       >
         <span
           ref={pillRef}
@@ -200,15 +201,15 @@ export function Sidebar() {
         ))}
       </nav>
 
-      <div className="hidden shrink-0 space-y-0.5 border-t border-a-border bg-a-sidebar p-3 lg:block">
-        <Link href="/" target="_blank" className={`${ITEM} text-a-muted hover:bg-a-subtle hover:text-a-text`}>
+      <div className="col-start-2 row-start-1 flex shrink-0 gap-1 pr-3 lg:block lg:space-y-0.5 lg:border-t lg:border-a-border lg:p-3">
+        <Link href="/" target="_blank" aria-label="查看前台" className={`${ITEM} text-a-muted hover:bg-a-subtle hover:text-a-text`}>
           <ExternalLink size={17} strokeWidth={1.8} />
-          查看前台
+          <span className="max-lg:sr-only">查看前台</span>
         </Link>
         <form action={logout}>
-          <button className={`${ITEM} w-full text-a-muted hover:bg-a-subtle hover:text-a-text`}>
+          <button aria-label="退出登录" className={`${ITEM} w-full text-a-muted hover:bg-a-subtle hover:text-a-text`}>
             <LogOut size={17} strokeWidth={1.8} />
-            退出登录
+            <span className="max-lg:sr-only">退出登录</span>
           </button>
         </form>
       </div>

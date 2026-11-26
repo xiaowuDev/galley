@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   // 设了 GALLEY_STANDALONE 时生成可以独立运行的产物，Docker 镜像用它。平时不开，否则 pnpm start 用不了。
   output: process.env.GALLEY_STANDALONE ? "standalone" : undefined,
+  // Web 服务从运行环境挂载数据，原生应用及其构建目录只在移动端使用。
+  outputFileTracingExcludes: { "/*": ["./mobile/**/*", "./dist/**/*", "./data/**/*", "./.env*"] },
   // 运行演示代码的沙箱（QuickJS，WebAssembly 内嵌在 3 MB 的 JS 文件里）不打包，运行时直接从 node_modules 加载。
   // Mermaid 在服务端只用来检查图的写法（见 core/markup/mermaid.ts），也不打包，好让它和 DOMPurify 用同一份
   // 分享卡片用的 resvg 是原生模块（.node 文件），同样不打包。

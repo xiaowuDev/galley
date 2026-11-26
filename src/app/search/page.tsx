@@ -3,10 +3,8 @@ import { connection } from "next/server";
 import { Fragment, Suspense } from "react";
 import { getDb } from "@/core/db/client";
 import { searchPublished, searchTerms } from "@/core/services/search";
+import { ArticleListDate } from "../article-list-date";
 import { SimplePage } from "../simple-page";
-
-const two = (n: number) => String(n).padStart(2, "0");
-const formatDate = (d: Date | null) => (d ? `${d.getFullYear()}.${two(d.getMonth() + 1)}.${two(d.getDate())}` : "");
 
 export default function SearchPage({ searchParams }: PageProps<"/search">) {
   return (
@@ -58,7 +56,7 @@ async function Search({ searchParams }: { searchParams: Promise<Record<string, s
                     )}
                   </span>
                   <span className="galley-row-meta">
-                    <time>{formatDate(post.publishedAt)}</time>
+                    <ArticleListDate publishedAt={post.publishedAt} writtenDate={post.writtenDate} />
                     {post.categoryName && <span className="galley-row-category">{post.categoryName}</span>}
                   </span>
                 </Link>

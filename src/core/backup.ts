@@ -115,8 +115,9 @@ export function restoreBackup(actor: Actor, archive: Buffer): { manifest: Manife
     const previous = path.join(root, `before-restore-${stamp}`);
     fs.mkdirSync(previous, { recursive: true });
     for (const name of ["galley.db", "galley.db-wal", "galley.db-shm", "media"]) {
-      const from = path.join(root, name);
-      if (fs.existsSync(from)) fs.renameSync(from, path.join(previous, name));
+      // 这些文件来自部署时挂载的数据卷。
+      const from = path.join(/* turbopackIgnore: true */ root, name);
+      if (fs.existsSync(/* turbopackIgnore: true */ from)) fs.renameSync(from, path.join(previous, name));
     }
     fs.renameSync(path.join(staging, "galley.db"), dbFile());
     fs.renameSync(path.join(staging, "media"), mediaDir());

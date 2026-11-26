@@ -6,6 +6,7 @@ import { Markdown } from "@/render/Markdown";
 import { Toc } from "@/render/client/toc";
 import { extractToc } from "@/render/toc";
 import { runTraces } from "@/core/algo/trace";
+import { splitWrittenDate } from "@/core/markup/parse";
 import { loadNavigation, loadPublishedDocument, loadTerms } from "../../data";
 import { tagPath } from "@/core/tags";
 import { ReaderSettings } from "../../reader-settings";
@@ -73,7 +74,7 @@ function ArticleJsonLd({ doc, site }: { doc: NonNullable<Awaited<ReturnType<type
 
 export default function PostPage({ params }: PageProps<"/posts/[slug]">) {
   return (
-    <div className="galley-site flex-1">
+    <div className="galley-site galley-paper-sheet galley-paper-reader flex-1">
       <div className="galley-progress" aria-hidden="true" />
       <main className="galley-page pb-20">
         <Suspense fallback={null}>
@@ -91,51 +92,59 @@ async function Post({ params }: { params: Promise<{ slug: string }> }) {
   if (!doc || doc.kind !== "article") notFound();
 
   const nav = await loadNavigation(doc.id);
-  const toc = extractToc(doc.body);
+  const { body, writtenDate } = splitWrittenDate(doc.body);
+  const toc = extractToc(body);
   // 正文里的演示代码先在沙箱里跑一遍（结果有缓存），渲染时直接取
-  const traces = await runTraces(doc.body);
+  const traces = await runTraces(body);
   const published = formatDate(doc.publishedAt);
   const revised = formatDate(doc.revisedAt);
   return (
     <>
-      <SiteHeader current={doc.category?.slug} />
+      <SiteHeader section="writing" />
       <article className="galley-article">
         <title>{`${doc.title} · ${site.name}`}</title>
         <ArticleJsonLd doc={doc} site={site} />
         <header className="galley-article-header">
-          {/* 文章变成全屏的幻灯片，一步一步讲（见 present/page.tsx） */}
-          <Link href={`/posts/${doc.slug}/present`} className="galley-present-link" title="演示：变成幻灯片一步一步讲" prefetch={false}>
-            演示
-          </Link>
-          <ReaderSettings />
           <ViewTransition name={`post-title-${doc.id}`} share="morph-title" default="none">
             <h1 className="galley-title">{doc.title}</h1>
           </ViewTransition>
-          <p className="galley-meta galley-rise" style={{ "--i": 1 } as CSSProperties}>
-            <time>{published}</time>
-            {/* 改过的文章可以看每一次改了什么（见 history/page.tsx） */}
-            {doc.revNo > 1 && (
-              <>
-                <span aria-hidden="true">　</span>
-                <Link href={`/posts/${doc.slug}/history`} className="galley-meta-history" prefetch={false}>
-                  {revised !== published ? `更新于 ${revised}` : "修改记录"}
-                </Link>
-              </>
-            )}
-            {doc.category && (
-              <>
-                <span aria-hidden="true">　·　</span>
-                <Link href={`/category/${doc.category.slug}`} className="galley-meta-category">
-                  {doc.category.name}
-                </Link>
-              </>
-            )}
-          </p>
+          {doc.summary && <p className="galley-article-summary">{doc.summary}</p>}
+          <div className="galley-byline">
+            <p className="galley-meta galley-rise" style={{ "--i": 1 } as CSSProperties}>
+              {site.author && <span className="galley-byline-author">{site.author}</span>}
+              {writtenDate ? (
+                <span>写于 <time dateTime={writtenDate.dateTime}>{writtenDate.label}</time></span>
+              ) : (
+                <time>{published}</time>
+              )}
+              {/* 改过的文章可以看每一次改了什么（见 history/page.tsx） */}
+              {doc.revNo > 1 && (
+                <>
+                  <span aria-hidden="true">　</span>
+                  <Link href={`/posts/${doc.slug}/history`} className="galley-meta-history" prefetch={false}>
+                    {revised !== published ? `更新于 ${revised}` : "修改记录"}
+                  </Link>
+                </>
+              )}
+              {doc.category && (
+                <>
+                  <span aria-hidden="true">　·　</span>
+                  <Link href={`/category/${doc.category.slug}`} className="galley-meta-category">
+                    {doc.category.name}
+                  </Link>
+                </>
+              )}
+            </p>
+            <div className="galley-reading-tools">
+              <Link href={`/posts/${doc.slug}/present`} className="galley-present-link" prefetch={false}>演示</Link>
+              <ReaderSettings />
+            </div>
+          </div>
         </header>
         {nav.series && <SeriesBox series={nav.series} />}
         {toc.length >= 3 && <Toc items={toc} />}
         <div className="galley-rise" style={{ "--i": 2 } as CSSProperties}>
-          <Markdown body={doc.body} blocks={doc.blocks} posts={doc.posts} traces={traces} terms={terms} />
+          <Markdown body={body} blocks={doc.blocks} posts={doc.posts} traces={traces} terms={terms} />
         </div>
         {doc.tags.length > 0 && (
           <p className="galley-tags">

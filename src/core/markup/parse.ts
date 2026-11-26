@@ -73,6 +73,31 @@ export function parseToTree(body: string): Root {
   return markdownProcessor().parse(body) as Root;
 }
 
+export type WrittenDate = { label: string; dateTime: string };
+
+/** 文章末尾单独一段「写于 11 月 2 日」可移到署名栏。 */
+export function splitWrittenDate(body: string): { body: string; writtenDate?: WrittenDate } {
+  if (!body.includes("写于")) return { body };
+  const last = parseToTree(body).children.at(-1);
+  if (last?.type !== "paragraph" || last.position?.start.offset === undefined) return { body };
+
+  const note = body.slice(last.position.start.offset).trim();
+  const parts = /^(\*{1,2}|_{1,2})?写于\s*(?:([1-9]\d{3})\s*年\s*)?(\d{1,2})\s*月\s*(\d{1,2})\s*日[。.]?\1$/.exec(note);
+  if (!parts) return { body };
+
+  const [, , year, month, day] = parts;
+  const date = new Date(Date.UTC(Number(year ?? "2000"), Number(month) - 1, Number(day)));
+  if (date.getUTCMonth() + 1 !== Number(month) || date.getUTCDate() !== Number(day)) return { body };
+
+  return {
+    body: body.slice(0, last.position.start.offset).trimEnd(),
+    writtenDate: {
+      label: `${year ? `${year} 年 ` : ""}${Number(month)} 月 ${Number(day)} 日`,
+      dateTime: date.toISOString().slice(year ? 0 : 5, 10),
+    },
+  };
+}
+
 /**
  * 解析正文，取出其中对知识块的引用，并做不依赖数据库的检查。
  * 知识块是否存在、类型是否匹配等检查在 services/documents.ts 里做。

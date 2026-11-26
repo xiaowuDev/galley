@@ -1,17 +1,38 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { sendMessage, type MessageState } from "./actions";
 
-/** 留言表单。提交成功后整个表单换成一句回执。 */
+/** 留言表单。提交成功后整个表单换成盖章回执。 */
 export function MessageForm({ from }: { from?: string }) {
   const [state, setState] = useState<MessageState>({});
   const [pending, startTransition] = useTransition();
 
+  const receipt = useRef<HTMLDivElement>(null);
+  const stamp = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!state.ok || !stamp.current?.animate || !receipt.current) return;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    if (reduced.matches) return;
+    const impression = stamp.current.animate([
+      { opacity: 0, transform: "scale(1.6) rotate(-14deg)" },
+      { opacity: 1, transform: "scale(.96) rotate(-8deg)", offset: .55 },
+      { opacity: 1, transform: "scale(1) rotate(-8deg)" },
+    ], { duration: 340, easing: "cubic-bezier(.34,1.3,.64,1)" });
+    const bounce = receipt.current.animate([{ translate: "0 2px" }, { translate: "0 0" }], { duration: 120 });
+    const stop = () => { impression.cancel(); bounce.cancel(); };
+    reduced.addEventListener("change", stop);
+    return () => { reduced.removeEventListener("change", stop); stop(); };
+  }, [state.ok]);
+
   if (state.ok) {
     return (
-      <div className="galley-prose">
-        <p>收到了，谢谢你。留了联系方式的话，站长可能会回复你。</p>
+      <div ref={receipt} className="galley-form galley-message-receipt">
+        <p role="status">已收到，谢谢你。留了联系方式的话，站长可能会回复你。</p>
+        <div ref={stamp} className="galley-stamp" aria-hidden="true">
+          <svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="30" /><circle cx="32" cy="32" r="26" /></svg>
+          <span>已收到</span>
+        </div>
       </div>
     );
   }

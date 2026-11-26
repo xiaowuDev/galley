@@ -1,5 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { parseMarkup } from "../markup/parse";
+import { parseMarkup, splitWrittenDate } from "../markup/parse";
+
+describe("文章写作日期", () => {
+  it("从末段移出写作日期，保留作者标注的年月精度", () => {
+    expect(splitWrittenDate("正文。\n\n*写于 11 月 2 日。*\n")).toEqual({
+      body: "正文。",
+      writtenDate: { label: "11 月 2 日", dateTime: "11-02" },
+    });
+    expect(splitWrittenDate("正文。\n\n写于 2026 年 11 月 12 日")).toEqual({
+      body: "正文。",
+      writtenDate: { label: "2026 年 11 月 12 日", dateTime: "2026-11-12" },
+    });
+  });
+
+  it.each([
+    "正文。\n\n写于 2025 年 2 月 29 日。",
+    "写于 11 月 2 日。\n\n正文。",
+    "正文。\n写于 11 月 2 日。",
+    "```md\n*写于 11 月 2 日。*\n",
+    "正文。\n\n[写于 11 月 2 日。](/about)",
+  ])("保留非日期落款的内容 %s", (body) => {
+    expect(splitWrittenDate(body)).toEqual({ body });
+  });
+});
 
 describe("正文标记解析", () => {
   it("取出依据、取值、整块嵌入和组件里的引用", () => {

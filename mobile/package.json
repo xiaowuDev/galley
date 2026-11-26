@@ -1,0 +1,19 @@
+{
+  "name": "galley-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "@capacitor/android": "8.6.2",
+    "@capacitor/browser": "8.0.5",
+    "@capacitor/core": "8.6.2",
+    "@capacitor/ios": "8.6.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.2",
+    "@tailwindcss/cli": "^4.3.3",
+    "esbuild": "^0.28.2"
+  },
+  "scripts": {
+    "build": "node build.mjs && cap sync"
+  }
+}

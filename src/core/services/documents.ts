@@ -13,7 +13,7 @@ import {
 import { conflict, forbidden, invalid, notFound } from "../errors";
 import { newId } from "../ids";
 import { getComponent } from "../markup/components";
-import { parseMarkup, type MarkupIssue, type ParsedPostRef, type ParsedRef } from "../markup/parse";
+import { parseMarkup, splitWrittenDate, type MarkupIssue, type ParsedPostRef, type ParsedRef } from "../markup/parse";
 import { getBlockView, getBlockViewAtRevision, type BlockView } from "./blocks";
 import { findCategoryBySlug, listCategories } from "./categories";
 import { applyOwnerChange, assertNotLockedElsewhere, requireEditable } from "./changeSets";
@@ -597,6 +597,7 @@ export function listPublished(db: Db, kind: DocumentKind = "article", opts: { ca
       slug: documents.slug,
       title: documentRevisions.title,
       summary: documentRevisions.summary,
+      body: documentRevisions.body,
       publishedAt: documents.publishedAt,
       /** 当前版本的时间，也就是最后一次修改的时间 */
       revisedAt: documentRevisions.createdAt,
@@ -611,7 +612,8 @@ export function listPublished(db: Db, kind: DocumentKind = "article", opts: { ca
     .orderBy(desc(documents.publishedAt))
     .all();
   // 标签存在每个版本的 JSON 里，个人站点的文章不多，取出来再筛最简单。
-  return opts.tag ? rows.filter((row) => row.tags.some((t) => sameTag(t, opts.tag!))) : rows;
+  const filtered = opts.tag ? rows.filter((row) => row.tags.some((t) => sameTag(t, opts.tag!))) : rows;
+  return filtered.map(({ body, ...row }) => ({ ...row, writtenDate: splitWrittenDate(body).writtenDate }));
 }
 
 /** 这个网址别名下有没有已发布的文档。用来在渲染页面之前判断该不该返回 404。 */

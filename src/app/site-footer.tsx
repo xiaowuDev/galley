@@ -1,3 +1,4 @@
+import { Signature } from "./signature";
 import Link from "next/link";
 import { loadHasAboutPage } from "./data";
 import { loadSite } from "./site";
@@ -12,8 +13,9 @@ export async function SiteFooter({ from }: { from?: string }) {
   const [hasAbout, site] = await Promise.all([loadHasAboutPage(), loadSite()]);
   return (
     <footer className="galley-footer">
+      <Signature name={site.author || site.name} text={site.description || site.name} />
       <nav aria-label="页脚">
-        {hasAbout && <Link href="/about">关于</Link>}
+        {hasAbout && <Link href="/#intro">关于</Link>}
         {site.showLog === "on" && <Link href="/log">日志</Link>}
         <Link href={from ? `/message?from=${encodeURIComponent(from)}` : "/message"}>留言</Link>
         <Link href="/graph">图谱</Link>
