@@ -290,7 +290,6 @@
   .galley-gallery[data-enhanced]:not([data-folding]) .galley-intro-copy {
     --depth: var(--depth-2);
     translate: calc(var(--shift,0) * var(--depth) * 48px) calc(var(--shift-y,0) * var(--depth) * 18px);
-    transition: translate 180ms var(--ease-out);
   }
   .galley-gallery[data-folding] .galley-intro-copy { translate: none; transition: none; }
 }

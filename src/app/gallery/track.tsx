@@ -47,7 +47,8 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
     const el = shell.current, belt = rail.current;
     if (!el || !belt) return;
     const cards = Array.from(belt.children) as HTMLElement[];
-    const meter = el.querySelector<HTMLElement>(".galley-deck-meter");
+    const parallaxLayers = cards.map(card => card.querySelector<HTMLElement | SVGElement>(".galley-intro-copy, .galley-notes-signature"));
+    const meter = el.querySelector<HTMLElement>(".galley-deck-meter i");
     const stage = el.querySelector<HTMLElement>(".galley-deck-stage")!;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const last = cards.length - 1;
@@ -56,65 +57,68 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
     const viewport = belt.parentElement!;
     const input = new ReelInput();
     const unfoldDuration = 360;
-    let pinned = false, returning = false, inView = true;
+    let pinned = false, inView = true;
     let unfoldStart: number | null = null;
-    let releaseAngle = 0, angle = 0, phaseTime = 0, rate = 1, lastPaint = 0;
+    let releaseAngle = 0, angle = 0;
     let clipDirty = true;
     let lastFold = -1, currentPosition = 0, foldProgress = 0, lastPosition = NaN;
-    let lastScrollY = window.scrollY, lastScrollTime = performance.now(), velocity = 0;
-    let snapTimer = 0, wheelTime = -Infinity, wheelOrigin = 0, clickGuardUntil = 0;
-    let drag: { id: number; x: number; y: number; startY: number; index: number; axis: "x" | "y" | null; last: number; time: number; speed: number } | null = null;
-    let snap: { target: number; delta: number; start: number; duration: number; slope: number } | null = null;
+    let clickGuardUntil = 0;
+    let pendingY: number | null = null;
+    let fractionalY = 0;
+    let navigation: { target: number; delta: number; start: number } | null = null;
+    let drag: { id: number; x: number; y: number; axis: "x" | "y" | null; last: number; reverse: number; scrollable: HTMLElement | null } | null = null;
     const offsets = cards.map(() => NaN);
     const cursor = mountGalleryCursor(el, queue);
     const anchorFor = (index: number) => layout.current.top + Math.min(index, last) * layout.current.step + (index > last ? tail : 0);
-    function cancelSnap() { window.clearTimeout(snapTimer); snap = null; }
+    function moveBy(delta: number) {
+      navigation = null;
+      const y = (pendingY ?? scrollY + fractionalY) + delta;
+      pendingY = Math.max(anchorFor(0), Math.min(anchorFor(last + 1), y));
+      queue();
+    }
     function resetReelState() {
-      pinned = false; unfoldStart = null; releaseAngle = angle = phaseTime = lastPaint = 0; rate = 1;
+      pinned = false; unfoldStart = null; releaseAngle = angle = 0;
       input.reset();
       viewport.style.removeProperty("transform");
       el!.removeAttribute("data-spinning");
       if (paused.current) { paused.current = false; setPauseLabel(false); }
     }
-    function align(index: number, smooth: boolean, speed = 0, duration = 280) {
-      cancelSnap();
+    function align(index: number, smooth: boolean) {
+      pendingY = null; fractionalY = 0;
+      navigation = null;
       const target = anchorFor(Math.max(0, Math.min(last + 1, index)));
       if (!smooth || reduced.matches || Math.abs(target - scrollY) < 2) {
         window.scrollTo({ top: target, behavior: "instant" });
       } else {
         const delta = target - scrollY;
-        snap = { target, delta, duration, start: performance.now(), slope: Math.max(0, Math.min(2, speed * duration / delta)) };
+        navigation = { target, delta, start: performance.now() };
       }
       queue();
     }
     navigate.current = (index, smooth) => {
       const folded = foldProgress > 0;
-      resetReelState(); returning = false;
+      resetReelState();
       align(index, smooth && !folded);
     };
     function pin() {
-      cancelSnap(); pinned = true; lastPaint = 0;
+      navigation = null; pinned = true;
       el!.setAttribute("data-spinning", "");
     }
-    function unfold() {
-      const phase = angle;
+    function leaveReel() {
+      // Carry the orientation of the assembled ring into the unfolding panels.
+      const phase = releaseAngle + angle;
       resetReelState();
-      returning = true;
       releaseAngle = Math.atan2(Math.sin(phase), Math.cos(phase));
-      unfoldStart = performance.now();
-      queue();
+      lastPosition = NaN;
     }
     function reelInput(delta: number) {
-      if (!pinned) return unfoldStart !== null;
+      if (!pinned) return false;
       if (delta === 0) return true;
       const brake = input.brake(delta, performance.now());
-      if (brake >= 1) unfold();
-      else {
-        rate = delta < 0 ? Math.max(.12, .5 - brake / 2) : 1;
-        if (delta > 0 && !paused.current && !reduced.matches) {
-          angle = (angle + Math.min(delta / tail, .18)) % (2 * Math.PI);
-          queue();
-        }
+      if (brake >= 1) { leaveReel(); moveBy(delta); }
+      else if (delta > 0 && !paused.current && !reduced.matches) {
+        angle = (angle + delta / tail) % (2 * Math.PI);
+        queue();
       }
       return true;
     }
@@ -126,11 +130,16 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
       if (!step || !tail) return;
       const railLength = step * last;
       if (cursor.paint(now)) queue();
-      if (snap) {
-        const t = Math.min(1, Math.max(0, now - snap.start) / snap.duration);
-        const rest = (1 - t) ** 2 * (1 + (2 - snap.slope) * t);
-        window.scrollTo({ top: snap.target - snap.delta * rest, behavior: "instant" });
-        if (t === 1) snap = null; else queue();
+      if (pendingY !== null) {
+        window.scrollTo({ top: pendingY, behavior: "instant" });
+        // Preserve subpixel input on displays that round document scrolling.
+        fractionalY = pendingY - scrollY;
+        pendingY = null;
+      } else if (navigation) {
+        const t = Math.min(1, Math.max(0, now - navigation.start) / 280);
+        const rest = (1 - t) ** 2 * (1 + 2 * t);
+        window.scrollTo({ top: navigation.target - navigation.delta * rest, behavior: "instant" });
+        if (t === 1) navigation = null; else queue();
       }
       let travel = Math.max(0, window.scrollY - top);
       if (unfoldStart !== null) {
@@ -146,22 +155,13 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
       if (full && !pinned && unfoldStart === null) pin();
       // scrollTo rounds to the device pixel grid at non-integer browser zoom.
       const distancePastContact = travel - railLength;
+      if (distancePastContact <= 1) releaseAngle = 0;
       const progress = full ? 1 : distancePastContact <= 1 ? 0 : distancePastContact / tail;
       currentPosition = position;
       foldProgress = progress;
       const fold = reduced.matches ? Number(full) : progress * progress * (3 - 2 * progress);
       const spin = releaseAngle * fold;
-      if (pinned && !reduced.matches) {
-        const dt = lastPaint ? Math.min(64, Math.max(0, now - lastPaint)) : 0;
-        lastPaint = now;
-        if (!paused.current) {
-          phaseTime += dt * rate;
-          angle = (angle + dt * rate * Math.PI / 90000) % (2 * Math.PI);
-          queue();
-        }
-        const scale = 1 + .006 * Math.sin(2 * Math.PI * phaseTime / 6000);
-        viewport.style.transform = `rotate(${angle}rad) scale(${scale})`;
-      }
+      if (pinned && !reduced.matches) viewport.style.transform = `rotate(${angle}rad)`;
       if (lastPosition === position && lastFold === fold && unfoldStart === null) return;
       lastPosition = position;
       const leavingFold = lastFold > 0 && fold === 0;
@@ -196,16 +196,21 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
           const offset = Math.max(-1, Math.min(1, position - index));
           if (offset === offsets[index]) return;
           offsets[index] = offset;
-          card.style.setProperty("--shift", String(horizontal ? offset : 0));
-          card.style.setProperty("--shift-y", String(horizontal ? offset * .45 : offset));
-          card.style.setProperty("--away", String(Math.min(1, Math.abs(index - position))));
-          card.style.setProperty("--yaw", offset * 2.2 + "deg");
+          const layer = parallaxLayers[index];
+          if (layer && !reduced.matches) {
+            layer.style.setProperty("--shift", String(horizontal ? offset : 0));
+            layer.style.setProperty("--shift-y", String(horizontal ? offset * .45 : offset));
+          }
+          if (horizontal && !reduced.matches) {
+            card.style.setProperty("--away", String(Math.abs(offset)));
+            card.style.setProperty("--yaw", offset * 2.2 + "deg");
+          }
         }
       });
       el!.toggleAttribute("data-folding", fold > 0);
       el!.toggleAttribute("data-reel", fold >= .94);
       if (finale.current && finale.current.inert !== (fold < .94)) finale.current.inert = fold < .94;
-      meter?.style.setProperty("--progress", String((position + 1) / cards.length));
+      if (meter) meter.style.transform = `scaleX(${(position + 1) / cards.length})`;
     }
     function measure() {
       const horizontal = !matchMedia("(orientation: portrait)").matches;
@@ -224,7 +229,7 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
       layout.current = { horizontal, step, top };
       const end = step * last + tail;
       el!.style.setProperty("--travel", end + "px");
-      cancelSnap();
+      navigation = null; pendingY = null; fractionalY = 0;
       if (pinned) window.scrollTo({ top: top + end, behavior: "instant" });
       else if (previous.step && (step !== previous.step || horizontal !== previous.horizontal)) {
         window.scrollTo({ top: top + currentPosition * step + foldProgress * tail, behavior: "instant" });
@@ -246,39 +251,31 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
       if (location.hash !== link.hash) history.replaceState(history.state, "", link.hash);
       go(index);
     }
+    // Keep long copy readable in its own frame. At either edge the remaining
+    // distance continues along the deck, including during the same gesture.
+    function scrollWithin(element: HTMLElement | null, delta: number) {
+      if (!element) return delta;
+      const before = element.scrollTop;
+      const limit = element.scrollHeight - element.clientHeight;
+      if ((delta < 0 && before <= 0) || (delta > 0 && before >= limit)) return delta;
+      const next = Math.max(0, Math.min(limit, before + delta));
+      element.scrollTop = next;
+      return delta - (next - before);
+    }
+    function scrollableAt(target: Element) {
+      return target.closest<HTMLElement>(".galley-intro-copy, #galley-career-story, .galley-career[open]");
+    }
     function wheel(event: WheelEvent) {
-      if (event.ctrlKey) return;
-      const sideways = Math.abs(event.deltaX) > 1.45 * Math.abs(event.deltaY);
+      if (event.ctrlKey || event.defaultPrevented) return;
+      const sideways = Math.abs(event.deltaX) > Math.abs(event.deltaY);
       const units = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? stage.clientHeight : 1;
       const delta = (sideways ? event.deltaX : event.deltaY) * units;
-      const now = performance.now();
-      if (reelInput(delta)) { event.preventDefault(); return; }
-      cancelSnap();
-      returning = false;
-      if (now - wheelTime > 180) {
-        wheelOrigin = scrollY;
-        wheelTime = now;
-      }
-      const budget = layout.current.step * 2;
-      const target = Math.max(wheelOrigin - budget, Math.min(wheelOrigin + budget, scrollY + delta));
-      if (sideways || Math.abs(target - scrollY - delta) > 1) {
-        event.preventDefault(); window.scrollTo({ top: target, behavior: "instant" });
-      }
-    }
-    function onScroll() {
-      const now = performance.now(), y = window.scrollY;
-      if (!snap && !pinned && !drag && unfoldStart === null && !returning && y >= anchorFor(0)) {
-        velocity = Math.max(-3, Math.min(3, (y - lastScrollY) / Math.max(1, now - lastScrollTime)));
-        window.clearTimeout(snapTimer);
-        const beyondLast = y > anchorFor(last) + 1;
-        snapTimer = window.setTimeout(() => {
-          if (pinned || drag || unfoldStart !== null) return;
-          if (beyondLast) { align(velocity < 0 ? last : last + 1, true, velocity, 360); return; }
-          const index = Math.round((scrollY - layout.current.top) / layout.current.step);
-          if (Math.abs(scrollY - anchorFor(index)) >= 2) align(index, true, velocity, 78);
-        }, beyondLast ? 110 : 48);
-      }
-      lastScrollY = y; lastScrollTime = now; queue();
+      if (!delta || !event.cancelable) return;
+      event.preventDefault();
+      unfoldStart = null; navigation = null;
+      if (reelInput(delta)) return;
+      const remaining = sideways ? delta : scrollWithin(scrollableAt(event.target as Element), delta);
+      if (remaining) moveBy(remaining);
     }
     function pointerDown(event: PointerEvent) {
       if (!event.isPrimary) { cancelDrag(); return; }
@@ -286,10 +283,9 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
       const target = event.target as Element;
       if (event.button !== 0 || target.closest(".galley-deck-nav,input,textarea,select,[contenteditable=true],[data-resize]")) return;
       if (event.pointerType !== "touch" && target.closest(".galley-deck-portrait,.galley-desk-object")) return;
-      cancelSnap();
-      if (!pinned && unfoldStart === null) returning = false;
-      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, startY: scrollY,
-        index: active.current, axis: null, last: 0, speed: 0, time: performance.now() };
+      navigation = null; unfoldStart = null;
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, axis: null,
+        last: 0, reverse: 0, scrollable: scrollableAt(target) };
     }
     function pointerMove(event: PointerEvent) {
       if (!drag || event.pointerId !== drag.id) return;
@@ -297,23 +293,25 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
       if (!drag.axis) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) < 9) return;
         drag.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
-        if (drag.axis === "y" && event.pointerType === "mouse") { cancelDrag(); return; }
         el!.setPointerCapture(event.pointerId);
         el!.setAttribute("data-dragging", "");
       }
       const travel = drag.axis === "x" ? -dx : -dy;
-      const delta = travel - drag.last, now = performance.now();
-      drag.speed = Math.max(-3, Math.min(3, delta / Math.max(1, now - drag.time)));
-      drag.time = now; drag.last = travel;
-      if (!delta || unfoldStart !== null) return;
+      const delta = travel - drag.last;
+      drag.last = travel;
+      if (!delta) return;
       if (pinned) {
-        if (drag.axis === "y" || delta > 0) reelInput(delta);
+        if (drag.axis === "x" && delta < 0) {
+          drag.reverse -= delta;
+          if (drag.reverse >= 32) { drag.reverse = 0; leaveReel(); moveBy(delta); }
+        } else {
+          drag.reverse = 0;
+          reelInput(delta);
+        }
         return;
       }
-      if (delta > 0) returning = false;
-      const lower = anchorFor(Math.max(0, drag.index - 1));
-      const upper = anchorFor(Math.min(last + 1, drag.index + 1));
-      window.scrollTo({ top: Math.max(lower, Math.min(upper, drag.startY + travel)), behavior: "instant" });
+      const remaining = drag.axis === "y" ? scrollWithin(drag.scrollable, delta) : delta;
+      if (remaining) moveBy(remaining);
     }
     function cancelDrag() {
       const id = drag?.id;
@@ -323,24 +321,11 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
     }
     function pointerUp(event: PointerEvent) {
       if (!drag || event.pointerId !== drag.id) return;
-      const gesture = drag;
-      cancelDrag();
-      if (!gesture.axis) return;
-      clickGuardUntil = performance.now() + 400;
-      const dx = event.clientX - gesture.x;
-      if (gesture.axis === "x") {
-        if (pinned && dx >= 32) unfold();
-        else if (!pinned && unfoldStart === null) {
-          returning = false;
-          const direction = Math.abs(dx) >= 32 ? -Math.sign(dx) : 0;
-          align(gesture.index + direction, true, gesture.speed, gesture.index === last && direction > 0 ? 360 : 130);
-        }
-        return;
+      if (drag.axis) {
+        pointerMove(event);
+        clickGuardUntil = performance.now() + 400;
       }
-      if (returning || pinned || unfoldStart !== null) return;
-      const swipe = Math.abs(gesture.last) >= Math.min(64, layout.current.step * .1);
-      const direction = swipe ? Math.sign(gesture.last) : 0;
-      align(gesture.index + direction, true, gesture.speed, gesture.index === last && direction > 0 ? 360 : 130);
+      cancelDrag();
     }
     function ownDrag(event: TouchEvent) {
       // Nested scroll containers can otherwise cancel the pointer stream on iOS and Chrome.
@@ -354,12 +339,13 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
       }
     }
     function changeMotion() {
-      if (reduced.matches) { angle = phaseTime = 0; viewport.style.removeProperty("transform"); }
-      lastPaint = 0; queue();
+      if (reduced.matches) { angle = 0; viewport.style.removeProperty("transform"); }
+      offsets.fill(NaN);
+      lastPosition = NaN;
+      queue();
     }
     function visibility() {
       el!.toggleAttribute("data-motion-hidden", document.hidden || !inView);
-      lastPaint = 0;
       if (document.hidden || !inView) { cancelAnimationFrame(tick); tick = 0; }
       else queue();
     }
@@ -369,9 +355,11 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
       if (event.key === "Escape" && menu.current?.open) {
         menu.current.open = false; menu.current.querySelector("summary")?.focus(); return;
       }
-      if (pinned && ["ArrowLeft", "ArrowUp", "PageUp"].includes(event.key)) { event.preventDefault(); unfold(); return; }
+      if (pinned && ["ArrowLeft", "ArrowUp", "PageUp"].includes(event.key)) {
+        event.preventDefault(); leaveReel(); unfoldStart = performance.now(); queue(); return;
+      }
       if (pinned && ["ArrowRight", "ArrowDown", "PageDown", "End"].includes(event.key)) { event.preventDefault(); return; }
-      const base = snap ? Math.round((snap.target-layout.current.top)/layout.current.step) : active.current;
+      const base = navigation ? Math.round((navigation.target - layout.current.top) / layout.current.step) : active.current;
       const targets: Record<string, number> = {
         ArrowLeft:base-1, ArrowUp:base-1, PageUp:base-1, ArrowRight:base+1, ArrowDown:base+1, PageDown:base+1, Home:0, End:last+1,
       };
@@ -391,7 +379,7 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
     });
     const observer = new ResizeObserver(measure);
     observer.observe(cards[0]); observer.observe(stage);
-    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("scroll", queue, { passive: true });
     window.addEventListener("resize", measure);
     window.addEventListener("hashchange", followHash);
     el.addEventListener("click", followFrameLink);
@@ -408,7 +396,7 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
     reduced.addEventListener("change", changeMotion);
     document.addEventListener("pointerdown", outside);
     return () => {
-      cursor.destroy(); cancelSnap(); intersection.disconnect();
+      cursor.destroy(); intersection.disconnect();
       observer.disconnect(); cancelAnimationFrame(tick); cancelAnimationFrame(initialHashFrame);
       resetReelState();
       navigate.current = repaint.current = () => {};
@@ -424,7 +412,7 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
       el.removeEventListener("click", guardClick, true);
       document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("keydown", keys);
-      window.removeEventListener("scroll", onScroll); window.removeEventListener("resize", measure); window.removeEventListener("hashchange", followHash);
+      window.removeEventListener("scroll", queue); window.removeEventListener("resize", measure); window.removeEventListener("hashchange", followHash);
       el.removeEventListener("click", followFrameLink);
       el.removeEventListener("wheel", wheel); document.removeEventListener("pointerdown", outside);
     };
