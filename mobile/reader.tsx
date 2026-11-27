@@ -16,7 +16,10 @@ import { Browser } from "@capacitor/browser";
 import type { Markdown } from "../src/render/Markdown";
 
 type Entry = Pick<RenderableDocument, "id" | "slug" | "title" | "summary" | "category"> & { publishedAt: string | null; writtenDate: WrittenDate | null };
-type Library = { name: string; author: string; description: string; siteURL?: string; profileTitle?: string; social?: { github?: string; csdn?: string }; hasAbout: boolean; categories: { slug: string; name: string }[]; posts: (Entry & { text: string })[] };
+type Library = {
+  name: string; author: string; siteURL?: string; social?: { github?: string; csdn?: string };
+  hasAbout: boolean; categories: { slug: string; name: string }[]; posts: (Entry & { text: string })[];
+};
 type Article = Entry & Pick<RenderableDocument, "body" | "blocks" | "posts" | "tags"> & { traces: Record<string, TraceResult> };
 
 function Header({ library }: { library: Library }) {
@@ -45,7 +48,7 @@ function Archive({ library, category, search }: { library: Library; category?: s
     (!search || !term || [p.title, p.summary, p.text].some(s => s.toLocaleLowerCase().includes(term))));
   const home = !category && !search && location.pathname !== "/notes";
   const articles = posts.map(p => ({ id: p.id, slug: p.slug, title: p.title, categorySlug: p.category?.slug ?? null }));
-  if (home) return <PortfolioGallery name={library.author || library.name} role={library.profileTitle}
+  if (home) return <PortfolioGallery name={library.author || library.name}
     social={library.social ?? {}} categories={library.categories} posts={articles}
     messageURL={library.siteURL ? library.siteURL + "/message?from=%2F" : undefined} siteURL={library.siteURL} />;
   if (!search) {

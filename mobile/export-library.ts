@@ -17,7 +17,7 @@ async function exportLibrary() {
   const articles = listPublished(db);
   const about = getPublishedDocument(db, "about");
   const profile = about?.kind === "page" ? about : null;
-  const { name, description, author } = getSiteSettings(db);
+  const { name, author } = getSiteSettings(db);
   const siteURL = process.env.GALLEY_MOBILE_SITE_URL ? new URL(process.env.GALLEY_MOBILE_SITE_URL) : null;
   if (siteURL && (siteURL.protocol !== "https:" || siteURL.username || siteURL.password || siteURL.origin + "/" !== siteURL.href)) {
     throw new Error("GALLEY_MOBILE_SITE_URL 需填写线上站点的 HTTPS 根地址。");
@@ -47,7 +47,10 @@ async function exportLibrary() {
     if (!file) throw new Error("正文引用的图片缺失：" + name);
     await fs.copyFile(file.path, path.join(output, "media", name));
   }
-  await fs.writeFile(path.join(output, "library.json"), JSON.stringify({ name, description, author, siteURL: siteURL?.origin, profileTitle: profile?.title, social: profileLinks(profile?.body ?? ""), hasAbout: !!profile, categories, posts }));
+  await fs.writeFile(path.join(output, "library.json"), JSON.stringify({
+    name, author, siteURL: siteURL?.origin, social: profileLinks(profile?.body ?? ""),
+    hasAbout: !!profile, categories, posts,
+  }));
   console.log(`已打包 ${posts.length} 篇文章、${media.size} 张站内图片`);
 }
 exportLibrary().catch(error => { console.error(error); process.exitCode = 1; });

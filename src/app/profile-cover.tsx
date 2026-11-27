@@ -11,7 +11,6 @@ import { ArticleTree, type TreeArticle, type TreeCategory } from "./gallery/arti
 
 type GalleryProps = {
   name: string;
-  role?: string;
   posts: TreeArticle[];
   categories: TreeCategory[];
   social: { github?: string; csdn?: string };
@@ -19,8 +18,7 @@ type GalleryProps = {
   siteURL?: string;
 };
 
-export function PortfolioGallery({ name, role, posts, categories, social, messageURL, siteURL }: GalleryProps) {
-  const profileTitle = role?.replace(/^.*?\s*·\s*/, "").trim();
+export function PortfolioGallery({ name, posts, categories, social, messageURL, siteURL }: GalleryProps) {
   const tokens = name.match(/[\p{Script=Latin}\p{N}\p{M}]+|\s+|./gu) ?? [];
   return <GalleryTrack name={name}>
     <section id="intro" className="galley-deck-frame galley-intro-sheet" aria-label="自我介绍">
@@ -29,13 +27,12 @@ export function PortfolioGallery({ name, role, posts, categories, social, messag
         <header>
           <h1 aria-label={name}>{tokens.map((token, i) => <span key={i} aria-hidden="true"
             className={token.trim() ? undefined : "galley-ink-space"} style={{ "--i": i } as CSSProperties}><span className="galley-signature-glyph">{token}</span></span>)}</h1>
-          <p>{profileTitle || "个人博客"}</p>
+          <p>全栈开发 · 架构师</p>
         </header>
         <div className="galley-intro-now">
-          <h2>近况</h2>
-          <p>我在海鸟国际旅行负责技术，做旅游 OTA 平台、微信小程序「海鸟旅游」和供应商 App。</p>
+          <h2>我的手记</h2>
+          <p>我写前端和后端，也做系统架构。这里收着我的开发笔记，有的是关于一条 SQL，有的是关于几个服务怎样一起工作。</p>
         </div>
-        <p>从数据开发到企业本地部署的 AI 产品，再到旅行平台，我把一路遇到的技术问题写在这里。</p>
         <p>工作之外，喜欢玩《王者荣耀》、陪猫，或者出门散步。</p>
         <nav aria-label="个人手记"><a href="#writing" className="galley-magnetic"><span>读我的文章 <BookOpen size={14} aria-hidden="true" /></span></a></nav>
       </div>

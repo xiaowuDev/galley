@@ -22,7 +22,7 @@ export async function SiteIndex({ categorySlug, tag, notes = false }: { category
   const unfiled = notes ? articles.filter(article => article.categorySlug === null) : [];
   return <main>
     {isHome ?
-      <PortfolioGallery name={site.author || site.name} role={profile?.title} social={profileLinks(profile?.body ?? "")}
+      <PortfolioGallery name={site.author || site.name} social={profileLinks(profile?.body ?? "")}
         posts={articles} categories={categories} messageURL="/message?from=%2F" />
       : <div className="galley-paper-sheet galley-article-page">
       <div className="galley-article-column">
