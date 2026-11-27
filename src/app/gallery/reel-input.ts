@@ -3,6 +3,15 @@ const reverseDuration = 180;
 const reverseDistance = 90;
 const gestureGap = 500;
 
+/** Pixel mode covers both mice and trackpads. Spread sparse vertical pulses
+ * and common detent sizes across frames, keeping fine gestures direct. */
+export function isWheelNotch(mode: number, dx: number, dy: number, sincePrecision: number, gap: number, previousNotchSize: number) {
+  if (mode !== 0) return true;
+  const size = Math.abs(dy);
+  if (dx !== 0 || sincePrecision <= 180 || size < 32) return false;
+  return gap >= 65 || size === previousNotchSize || size % 100 === 0 || size % 120 === 0;
+}
+
 export class ReelInput {
   private started: number | null = null;
   private last = 0;

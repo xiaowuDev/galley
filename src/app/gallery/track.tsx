@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ReelInput } from "./reel-input";
+import { isWheelNotch, ReelInput } from "./reel-input";
 import { mountGalleryCursor } from "./cursor";
 import Link from "next/link";
 
@@ -66,7 +66,12 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
     let clickGuardUntil = 0;
     let pendingY: number | null = null;
     let fractionalY = 0;
-    let navigation: { target: number; delta: number; start: number } | null = null;
+    let lastPrecisionWheel = -Infinity;
+    let lastWheel = -Infinity;
+    let lastNotchSize = 0;
+    let lastNotchPaint = -Infinity;
+    let wheelScroller: HTMLElement | null = null;
+    let navigation: { target: number; delta: number; start: number; duration: number; kind: "chapter" | "notch" | "spin" } | null = null;
     let drag: { id: number; x: number; y: number; axis: "x" | "y" | null; last: number; reverse: number; scrollable: HTMLElement | null } | null = null;
     const offsets = cards.map(() => NaN);
     const cursor = mountGalleryCursor(el, queue);
@@ -92,7 +97,7 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
         window.scrollTo({ top: target, behavior: "instant" });
       } else {
         const delta = target - scrollY;
-        navigation = { target, delta, start: performance.now() };
+        navigation = { target, delta, start: performance.now(), duration: 280, kind: "chapter" };
       }
       queue();
     }
@@ -131,18 +136,27 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
       if (!step || !tail) return;
       const railLength = step * last;
       if (cursor.paint(now)) queue();
+      if (navigation?.kind === "spin" && paused.current) navigation = null;
       if (pendingY !== null) {
         window.scrollTo({ top: pendingY, behavior: "instant" });
         // Preserve subpixel input on displays that round document scrolling.
         fractionalY = pendingY - scrollY;
         pendingY = null;
       } else if (navigation) {
-        const t = Math.min(1, Math.max(0, now - navigation.start) / 280);
-        const rest = (1 - t) ** 2 * (1 + 2 * t);
-        window.scrollTo({ top: navigation.target - navigation.delta * rest, behavior: "instant" });
+        const notch = navigation.kind !== "chapter";
+        if (notch) lastNotchPaint = now;
+        const t = Math.min(1, Math.max(0, now - navigation.start) / navigation.duration);
+        const rest = (1 - t) ** 2 * (notch ? 1 : 1 + 2 * t);
+        const value = navigation.target - navigation.delta * rest;
+        if (navigation.kind === "spin") {
+          angle = value;
+        } else {
+          window.scrollTo({ top: value, behavior: "instant" });
+          fractionalY = value - scrollY;
+        }
         if (t === 1) navigation = null; else queue();
       }
-      let travel = Math.max(0, window.scrollY - top);
+      let travel = Math.max(0, window.scrollY + fractionalY - top);
       if (unfoldStart !== null) {
         const elapsed = reduced.matches ? 1 : Math.min(1, Math.max(0, now - unfoldStart) / unfoldDuration);
         travel = railLength + tail * (1 - elapsed) ** 2;
@@ -277,10 +291,45 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
       const delta = (sideways ? event.deltaX : event.deltaY) * units;
       if (!delta || !event.cancelable) return;
       event.preventDefault();
+      const now = performance.now();
+      const gap = now - lastWheel;
+      const notch = isWheelNotch(event.deltaMode, event.deltaX, event.deltaY, now - lastPrecisionWheel, gap, lastNotchSize);
+      // A single click responds quickly. During a slow roll, bridge the gap
+      // until the next detent so the card keeps moving between wheel events.
+      const duration = lastNotchSize && gap < 190 ? Math.min(145, Math.max(105, gap + 10)) : 105;
+      // Retarget from the last displayed frame. An event arriving during a
+      // refresh must not restart the clock and produce a duplicate frame.
+      const start = now - lastNotchPaint < 34 ? lastNotchPaint : now;
+      // Moving cards pass under a stationary mouse. Once the rail is moving,
+      // a paragraph on the next card must not steal the rest of this gesture.
+      if (gap > 240) wheelScroller = scrollableAt(event.target as Element);
+      if (sideways || pinned) wheelScroller = null;
+      lastWheel = now;
+      lastNotchSize = notch ? Math.abs(event.deltaY) : 0;
+      if (!notch) lastPrecisionWheel = now;
+      const previous = navigation;
       unfoldStart = null; navigation = null;
+      if (pinned && notch && delta > 0 && !reduced.matches && !paused.current) {
+        input.reset();
+        const target = (previous?.kind === "spin" ? previous.target : angle) + delta / tail;
+        navigation = { target, delta: target - angle, start, duration, kind: "spin" };
+        queue();
+        return;
+      }
       if (reelInput(delta)) return;
-      const remaining = sideways ? delta : scrollWithin(scrollableAt(event.target as Element), delta);
-      if (remaining) moveBy(remaining);
+      const remaining = scrollWithin(wheelScroller, delta);
+      if (!remaining) return;
+      wheelScroller = null;
+      if (notch && !reduced.matches) {
+        const from = pendingY ?? scrollY + fractionalY;
+        const sameDirection = previous?.kind === "notch" && Math.sign(previous.delta) === Math.sign(remaining);
+        const target = Math.max(anchorFor(0), Math.min(anchorFor(last + 1), (sameDirection ? previous.target : from) + remaining));
+        pendingY = null;
+        navigation = { target, delta: target - from, start, duration, kind: "notch" };
+        queue();
+      } else {
+        moveBy(remaining);
+      }
     }
     function pointerDown(event: PointerEvent) {
       if (!event.isPrimary) { cancelDrag(); return; }
@@ -344,14 +393,14 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
       }
     }
     function changeMotion() {
-      if (reduced.matches) { angle = 0; viewport.style.removeProperty("transform"); }
+      if (reduced.matches) { navigation = null; angle = 0; viewport.style.removeProperty("transform"); }
       offsets.fill(NaN);
       lastPosition = NaN;
       queue();
     }
     function visibility() {
       el!.toggleAttribute("data-motion-hidden", document.hidden || !inView);
-      if (document.hidden || !inView) { cancelAnimationFrame(tick); tick = 0; }
+      if (document.hidden || !inView) { navigation = null; cancelAnimationFrame(tick); tick = 0; }
       else queue();
     }
     function keys(event: globalThis.KeyboardEvent) {
