@@ -1,19 +1,39 @@
 "use client";
 
-import { atlasFlow } from "./atlas-flow";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ReelInput } from "./reel-input";
 import { mountGalleryCursor } from "./cursor";
 import Link from "next/link";
-import { BambooAtlas, routePoint, stations } from "./bamboo-atlas";
-import { FieldWeather } from "./field-weather";
 
-export function GalleryTrack({ children }: { children: ReactNode }) {
+import "./ring.css";
+
+// Map an annular sector back into the untransformed card. All panels share this
+// outline and keep displaying their real content as the straight edges bend.
+function reelOutline(width: number, height: number, radius: number, halfAngle: number, scale: number, fold: number) {
+  const bend = Math.max(0, (fold - .72) / .28);
+  if (!bend) return "none";
+  const points: string[] = [];
+  const projection = scale * Math.cos(58 * fold * Math.PI / 180);
+  for (const side of [-1, 1]) {
+    const edge = radius * (1 - side * .022);
+    for (let i = 0; i <= 20; i++) {
+      const fraction = side === -1 ? i / 20 : 1 - i / 20;
+      const angle = (2 * fraction - 1) * halfAngle;
+      const x = .5 + edge * Math.sin(angle) / (scale * width);
+      const y = .5 + (radius - edge * Math.cos(angle)) / (projection * height);
+      points.push(`${((fraction * (1 - bend) + x * bend) * 100).toFixed(2)}% ${(((side + 1) / 2 * (1 - bend) + y * bend) * 100).toFixed(2)}%`);
+    }
+  }
+  return `polygon(${points.join(",")})`;
+}
+
+export function GalleryTrack({ children, name }: { children: ReactNode; name: string }) {
+  const [frames, setFrames] = useState<{ id: string; label: string }[]>([]);
   const shell = useRef<HTMLElement>(null);
   const rail = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDetailsElement>(null);
   const active = useRef(0);
-  const world = useRef<HTMLDivElement>(null);
+  const finale = useRef<HTMLDivElement>(null);
   const paused = useRef(false);
   const [pauseLabel, setPauseLabel] = useState(false);
   const repaint = useRef<() => void>(() => {});
@@ -22,7 +42,7 @@ export function GalleryTrack({ children }: { children: ReactNode }) {
     navigate.current(index, smooth);
     if (menu.current) menu.current.open = false;
   }
-  const layout = useRef({ step: 0, top: 0 });
+  const layout = useRef({ horizontal: true, step: 0, top: 0 });
   useEffect(() => {
     const el = shell.current, belt = rail.current;
     if (!el || !belt) return;
@@ -32,37 +52,27 @@ export function GalleryTrack({ children }: { children: ReactNode }) {
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const last = cards.length - 1;
     let tick = 0;
-    const atlas = world.current!;
-    const needle = atlas.querySelector<HTMLElement>(".galley-atlas-compass i")!;
-    const markers = atlas.querySelectorAll(".galley-atlas-station");
-    const soil = atlas.querySelectorAll<SVGSVGElement>(".galley-atlas-line");
-    let mapWidth = 0, mapHeight = 0, closeScale = 1, routeX = 0, routeY = 0, tail = 0;
-    let format: "wide" | "narrow" = "wide";
+    let radius = 0, cardWidth = 0, cardHeight = 0, tail = 0;
     const viewport = belt.parentElement!;
     const input = new ReelInput();
-    const unfoldDuration = 460;
+    const unfoldDuration = 360;
     let pinned = false, returning = false, inView = true;
     let unfoldStart: number | null = null;
-    let flow: ReturnType<typeof atlasFlow> = null;
-    let draining = false, flowRevision = 0;
-    let angle = 0, rate = 1, lastPaint = 0;
+    let releaseAngle = 0, angle = 0, phaseTime = 0, rate = 1, lastPaint = 0;
+    let clipDirty = true;
     let lastFold = -1, currentPosition = 0, foldProgress = 0, lastPosition = NaN;
-    let lastGrown = -1;
     let lastScrollY = window.scrollY, lastScrollTime = performance.now(), velocity = 0;
     let snapTimer = 0, wheelTime = -Infinity, wheelOrigin = 0, clickGuardUntil = 0;
-    let drag: { id: number; x: number; y: number; startY: number; index: number; fromMap: boolean; pivot: number; axis: "x" | "y" | null; last: number; time: number; speed: number } | null = null;
+    let drag: { id: number; x: number; y: number; startY: number; index: number; axis: "x" | "y" | null; last: number; time: number; speed: number } | null = null;
     let snap: { target: number; delta: number; start: number; duration: number; slope: number } | null = null;
     const offsets = cards.map(() => NaN);
     const cursor = mountGalleryCursor(el, queue);
     const anchorFor = (index: number) => layout.current.top + Math.min(index, last) * layout.current.step + (index > last ? tail : 0);
     function cancelSnap() { window.clearTimeout(snapTimer); snap = null; }
     function resetReelState() {
-      pinned = false; unfoldStart = null; angle = lastPaint = 0; rate = 1;
+      pinned = false; unfoldStart = null; releaseAngle = angle = phaseTime = lastPaint = 0; rate = 1;
       input.reset();
-      flowRevision++; flow = null; draining = false;
-      el!.removeAttribute("data-draining");
-      el!.removeAttribute("data-map-return");
-      needle.style.removeProperty("transform");
+      viewport.style.removeProperty("transform");
       el!.removeAttribute("data-spinning");
       if (paused.current) { paused.current = false; setPauseLabel(false); }
     }
@@ -78,7 +88,6 @@ export function GalleryTrack({ children }: { children: ReactNode }) {
       queue();
     }
     navigate.current = (index, smooth) => {
-      if (pinned && index > last) { refill(); return; }
       const folded = foldProgress > 0;
       resetReelState(); returning = false;
       align(index, smooth && !folded);
@@ -88,44 +97,32 @@ export function GalleryTrack({ children }: { children: ReactNode }) {
       el!.setAttribute("data-spinning", "");
     }
     function unfold() {
+      const phase = angle;
       resetReelState();
-      el!.setAttribute("data-map-return", "");
       returning = true;
+      releaseAngle = Math.atan2(Math.sin(phase), Math.cos(phase));
       unfoldStart = performance.now();
       queue();
-    }
-    function drain() {
-      if (draining) return;
-      if (reduced.matches) { unfold(); return; }
-      flow ??= atlasFlow(atlas);
-      if (!flow) { unfold(); return; }
-      const revision = ++flowRevision;
-      draining = true; el!.setAttribute("data-draining", "");
-      rate = 0;
-      flow.rewind(() => { if (revision === flowRevision && draining) unfold(); });
-      queue();
-    }
-    function refill() {
-      if (!draining) return;
-      flowRevision++; draining = false;
-      el!.removeAttribute("data-draining");
-      input.reset(); rate = 1;
-      flow?.forward(); queue();
     }
     function reelInput(delta: number) {
       if (!pinned) return unfoldStart !== null;
       if (delta === 0) return true;
-      if (draining) { if (delta > 0) refill(); return true; }
       const brake = input.brake(delta, performance.now());
-      if (brake >= 1) drain();
-      else rate = delta < 0 ? Math.max(.12, .5 - brake / 2) : 1;
+      if (brake >= 1) unfold();
+      else {
+        rate = delta < 0 ? Math.max(.12, .5 - brake / 2) : 1;
+        if (delta > 0 && !paused.current && !reduced.matches) {
+          angle = (angle + Math.min(delta / tail, .18)) % (2 * Math.PI);
+          queue();
+        }
+      }
       return true;
     }
     function queue() { if (!tick && !document.hidden && inView) tick = requestAnimationFrame(paint); }
     repaint.current = queue;
     function paint(now: number) {
       tick = 0;
-      const { step, top } = layout.current;
+      const { horizontal, step, top } = layout.current;
       if (!step || !tail) return;
       const railLength = step * last;
       if (cursor.paint(now)) queue();
@@ -153,91 +150,87 @@ export function GalleryTrack({ children }: { children: ReactNode }) {
       currentPosition = position;
       foldProgress = progress;
       const fold = reduced.matches ? Number(full) : progress * progress * (3 - 2 * progress);
+      const spin = releaseAngle * fold;
       if (pinned && !reduced.matches) {
         const dt = lastPaint ? Math.min(64, Math.max(0, now - lastPaint)) : 0;
         lastPaint = now;
-        if (!paused.current && rate > 0) {
+        if (!paused.current) {
+          phaseTime += dt * rate;
           angle = (angle + dt * rate * Math.PI / 90000) % (2 * Math.PI);
           queue();
         }
-        needle.style.transform = `rotate(${angle}rad)`;
+        const scale = 1 + .006 * Math.sin(2 * Math.PI * phaseTime / 6000);
+        viewport.style.transform = `rotate(${angle}rad) scale(${scale})`;
       }
       if (lastPosition === position && lastFold === fold && unfoldStart === null) return;
-      if (lastPosition !== position) {
-        const progress = String(position / last);
-        soil.forEach(layer => layer.style.setProperty("--root-progress", progress));
-      }
       lastPosition = position;
-      lastFold = fold;
-      const [x, y] = routePoint(position, format);
-      const zoom = reduced.matches ? 1 : closeScale ** (1 - fold);
-      const cameraX = routeX * (1 - fold) - (x / 100 * (1 - fold) + .5 * fold) * mapWidth * zoom;
-      const cameraY = routeY * (1 - fold) - (y / 100 * (1 - fold) + .5 * fold) * mapHeight * zoom;
-      atlas.style.transform = full ? "translate3d(-50%,-50%,0)" : `translate3d(${cameraX}px,${cameraY}px,0) scale(${zoom})`;
-      const stationIndex = Math.round(position);
-      if (active.current !== stationIndex || !markers[stationIndex].hasAttribute("data-current")) {
-        cards[active.current].removeAttribute("data-current");
-        cards[stationIndex].setAttribute("data-current", "");
-        markers[active.current].removeAttribute("data-current");
-        markers[stationIndex].setAttribute("data-current", "");
-      }
-      const grown = Math.min(last, Math.floor(position + .06));
-      if (lastGrown !== grown) {
-        markers.forEach((marker, i) => marker.toggleAttribute("data-grown", i <= grown));
-        lastGrown = grown;
-      }
-      if (fold === 0) {
-        viewport.style.removeProperty("transform");
-        viewport.style.removeProperty("opacity");
-      } else {
-        const destination = stations[last][format];
-        const dx = (destination[0] / 100 - .5) * mapWidth * fold;
-        const dy = (destination[1] / 100 - .5) * mapHeight * fold;
-        viewport.style.transform = `translate3d(${dx}px,${dy}px,0) scale(${1 - .92 * fold})`;
-        viewport.style.opacity = String(Math.max(0, 1 - fold * 1.45));
+      const leavingFold = lastFold > 0 && fold === 0;
+      const halfAngle = Math.PI / cards.length - .008;
+      const chord = 2 * radius * 1.022 * Math.sin(halfAngle);
+      const scale = 1 + (chord / cardWidth - 1) * fold;
+      if (clipDirty || fold !== lastFold) {
+        clipDirty = false;
+        el!.style.setProperty("--fold-clip", reelOutline(cardWidth, cardHeight, radius, halfAngle, scale, fold));
+        lastFold = fold;
       }
       const shift = -position * step;
-      belt!.style.transform = `translate3d(${shift}px,0,0)`;
-      active.current = Math.round(position);
+      belt!.style.transform = `translate3d(${horizontal ? shift : 0}px,${horizontal ? 0 : shift}px,0)`;
+      const index = Math.round(position);
+      if (active.current !== index || !cards[index].hasAttribute("data-current")) {
+        cards[active.current].removeAttribute("data-current");
+        cards[index].setAttribute("data-current", "");
+        active.current = index;
+      }
       cards.forEach((card, index) => {
-        card.toggleAttribute("data-distant", Math.abs(index - position) > 1.8);
+        card.toggleAttribute("data-distant", fold === 0 && Math.abs(index - position) > 1.8);
         if (card.inert !== (fold > .12)) card.inert = fold > .12;
-        const offset = Math.max(-1, Math.min(1, position - index));
-        if (offset === offsets[index]) return;
-        offsets[index] = offset;
-        card.style.setProperty("--shift", String(offset));
-        card.style.setProperty("--shift-y", String(offset * .45));
-        card.style.setProperty("--away", String(Math.abs(offset)));
-        card.style.setProperty("--yaw", offset * 2.2 + "deg");
+        if (fold > 0) {
+          // Each panel's center travels from its place on the rail to a tangent on the reel.
+          const turn = (index - last) * 2 * Math.PI / cards.length + spin;
+          const offset = (index - position) * step;
+          const dx = (Math.sin(turn) * radius - (horizontal ? offset : 0)) * fold;
+          const dy = (-Math.cos(turn) * radius - (horizontal ? 0 : offset)) * fold;
+          card.style.transform = `translate3d(${dx}px,${dy}px,0) rotate(${turn * fold}rad) scale(${scale}) rotateX(${58 * fold}deg)`;
+        } else {
+          if (leavingFold) card.style.removeProperty("transform");
+          const offset = Math.max(-1, Math.min(1, position - index));
+          if (offset === offsets[index]) return;
+          offsets[index] = offset;
+          card.style.setProperty("--shift", String(horizontal ? offset : 0));
+          card.style.setProperty("--shift-y", String(horizontal ? offset * .45 : offset));
+          card.style.setProperty("--away", String(Math.min(1, Math.abs(index - position))));
+          card.style.setProperty("--yaw", offset * 2.2 + "deg");
+        }
       });
       el!.toggleAttribute("data-folding", fold > 0);
-      el!.toggleAttribute("data-map", full);
-      el!.toggleAttribute("data-map-labels", fold > .58);
-      if (atlas.inert === full) atlas.inert = !full;
+      el!.toggleAttribute("data-reel", fold >= .94);
+      if (finale.current && finale.current.inert !== (fold < .94)) finale.current.inert = fold < .94;
       meter?.style.setProperty("--progress", String((position + 1) / cards.length));
     }
     function measure() {
+      const horizontal = !matchMedia("(orientation: portrait)").matches;
+      el!.dataset.orientation = horizontal ? "landscape" : "portrait";
       const first = cards[0], second = cards[1];
-      const step = second.offsetLeft - first.offsetLeft;
+      const step = horizontal ? second.offsetLeft - first.offsetLeft : second.offsetTop - first.offsetTop;
       const top = el!.getBoundingClientRect().top + scrollY;
-      mapWidth = atlas.offsetWidth;
-      mapHeight = atlas.offsetHeight;
-      format = matchMedia("(max-aspect-ratio: 1/1)").matches ? "narrow" : "wide";
-      closeScale = format === "narrow" ? 2.6 : 2.95;
-      routeX = stage.clientWidth * (format === "wide" ? .30 : .32);
-      routeY = stage.clientHeight * (format === "wide" ? .34 : .36);
+      cardWidth = first.offsetWidth;
+      cardHeight = first.offsetHeight;
+      clipDirty = true;
       offsets.fill(NaN);
       lastPosition = NaN;
-      tail = Math.max(stage.clientHeight * .86, step * .65);
+      radius = Math.min(stage.clientWidth * .39, stage.clientHeight * .375);
+      tail = stage.clientHeight * .9;
       const previous = layout.current;
-      layout.current = { step, top };
+      layout.current = { horizontal, step, top };
       const end = step * last + tail;
       el!.style.setProperty("--travel", end + "px");
       cancelSnap();
       if (pinned) window.scrollTo({ top: top + end, behavior: "instant" });
-      else if (previous.step && step !== previous.step) {
+      else if (previous.step && (step !== previous.step || horizontal !== previous.horizontal)) {
         window.scrollTo({ top: top + currentPosition * step + foldProgress * tail, behavior: "instant" });
       }
+      el!.style.setProperty("--reel-radius", radius + "px");
+      el!.style.setProperty("--reel-sector", 360 / cards.length + "deg");
       queue();
     }
     function followHash() {
@@ -261,7 +254,7 @@ export function GalleryTrack({ children }: { children: ReactNode }) {
       const now = performance.now();
       if (reelInput(delta)) { event.preventDefault(); return; }
       cancelSnap();
-      if (delta > 0) returning = false;
+      returning = false;
       if (now - wheelTime > 180) {
         wheelOrigin = scrollY;
         wheelTime = now;
@@ -291,19 +284,12 @@ export function GalleryTrack({ children }: { children: ReactNode }) {
       if (!event.isPrimary) { cancelDrag(); return; }
       clickGuardUntil = 0;
       const target = event.target as Element;
-      if (event.button !== 0 || target.closest(".galley-atlas-jump,.galley-deck-nav,input,textarea,select,[contenteditable=true],[data-resize]")) return;
+      if (event.button !== 0 || target.closest(".galley-deck-nav,input,textarea,select,[contenteditable=true],[data-resize]")) return;
       if (event.pointerType !== "touch" && target.closest(".galley-deck-portrait,.galley-desk-object")) return;
       cancelSnap();
+      if (!pinned && unfoldStart === null) returning = false;
       drag = { id: event.pointerId, x: event.clientX, y: event.clientY, startY: scrollY,
-        index: active.current, fromMap: pinned, pivot: 0, axis: null, last: 0, speed: 0, time: performance.now() };
-    }
-    function dragMap(gesture: NonNullable<typeof drag>, travel: number) {
-      if (!pinned) return;
-      // Measure from the last turning point so the same finger can reverse the flow twice.
-      gesture.pivot = draining ? Math.min(travel, gesture.pivot) : Math.max(travel, gesture.pivot);
-      if (Math.abs(travel - gesture.pivot) < 32) return;
-      gesture.pivot = travel;
-      if (draining) refill(); else drain();
+        index: active.current, axis: null, last: 0, speed: 0, time: performance.now() };
     }
     function pointerMove(event: PointerEvent) {
       if (!drag || event.pointerId !== drag.id) return;
@@ -319,8 +305,11 @@ export function GalleryTrack({ children }: { children: ReactNode }) {
       const delta = travel - drag.last, now = performance.now();
       drag.speed = Math.max(-3, Math.min(3, delta / Math.max(1, now - drag.time)));
       drag.time = now; drag.last = travel;
-      if (drag.axis === "x" && drag.fromMap) { dragMap(drag, travel); return; }
-      if (!delta || (drag.axis === "x" ? pinned || unfoldStart !== null : reelInput(delta))) return;
+      if (!delta || unfoldStart !== null) return;
+      if (pinned) {
+        if (drag.axis === "y" || delta > 0) reelInput(delta);
+        return;
+      }
       if (delta > 0) returning = false;
       const lower = anchorFor(Math.max(0, drag.index - 1));
       const upper = anchorFor(Math.min(last + 1, drag.index + 1));
@@ -340,20 +329,18 @@ export function GalleryTrack({ children }: { children: ReactNode }) {
       clickGuardUntil = performance.now() + 400;
       const dx = event.clientX - gesture.x;
       if (gesture.axis === "x") {
-        if (gesture.fromMap) {
-          dragMap(gesture, -dx);
-        } else if (!pinned && unfoldStart === null) {
+        if (pinned && dx >= 32) unfold();
+        else if (!pinned && unfoldStart === null) {
           returning = false;
           const direction = Math.abs(dx) >= 32 ? -Math.sign(dx) : 0;
-          align(gesture.index + direction, true, gesture.speed, gesture.index === last && direction > 0 ? 520 : 130);
+          align(gesture.index + direction, true, gesture.speed, gesture.index === last && direction > 0 ? 360 : 130);
         }
         return;
       }
       if (returning || pinned || unfoldStart !== null) return;
-      if (scrollY <= anchorFor(last) + 1) {
-        const projected = (scrollY - layout.current.top + 180 * gesture.speed) / layout.current.step;
-        align(Math.max(gesture.index - 1, Math.min(gesture.index + 1, Math.round(projected))), true, gesture.speed, 130);
-      } else align(gesture.last > 0 ? last + 1 : last, true, gesture.speed, 360);
+      const swipe = Math.abs(gesture.last) >= Math.min(64, layout.current.step * .1);
+      const direction = swipe ? Math.sign(gesture.last) : 0;
+      align(gesture.index + direction, true, gesture.speed, gesture.index === last && direction > 0 ? 360 : 130);
     }
     function ownDrag(event: TouchEvent) {
       // Nested scroll containers can otherwise cancel the pointer stream on iOS and Chrome.
@@ -367,15 +354,14 @@ export function GalleryTrack({ children }: { children: ReactNode }) {
       }
     }
     function changeMotion() {
-      if (reduced.matches) { angle = 0; needle.style.removeProperty("transform"); if (draining) unfold(); }
-      lastPosition = NaN;
+      if (reduced.matches) { angle = phaseTime = 0; viewport.style.removeProperty("transform"); }
       lastPaint = 0; queue();
     }
     function visibility() {
       el!.toggleAttribute("data-motion-hidden", document.hidden || !inView);
       lastPaint = 0;
-      if (document.hidden || !inView) { flow?.suspend(); cancelAnimationFrame(tick); tick = 0; }
-      else { flow?.resume(); queue(); }
+      if (document.hidden || !inView) { cancelAnimationFrame(tick); tick = 0; }
+      else queue();
     }
     function keys(event: globalThis.KeyboardEvent) {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
@@ -383,10 +369,12 @@ export function GalleryTrack({ children }: { children: ReactNode }) {
       if (event.key === "Escape" && menu.current?.open) {
         menu.current.open = false; menu.current.querySelector("summary")?.focus(); return;
       }
-      if (pinned && (event.key === "ArrowLeft" || event.key === "ArrowUp" || event.key === "PageUp")) { event.preventDefault(); drain(); return; }
-      if (pinned && (event.key === "ArrowRight" || event.key === "ArrowDown" || event.key === "PageDown")) { event.preventDefault(); refill(); return; }
+      if (pinned && ["ArrowLeft", "ArrowUp", "PageUp"].includes(event.key)) { event.preventDefault(); unfold(); return; }
+      if (pinned && ["ArrowRight", "ArrowDown", "PageDown", "End"].includes(event.key)) { event.preventDefault(); return; }
       const base = snap ? Math.round((snap.target-layout.current.top)/layout.current.step) : active.current;
-      const targets: Record<string, number> = { ArrowLeft:base-1, ArrowRight:base+1, Home:0, End:last+1 };
+      const targets: Record<string, number> = {
+        ArrowLeft:base-1, ArrowUp:base-1, PageUp:base-1, ArrowRight:base+1, ArrowDown:base+1, PageDown:base+1, Home:0, End:last+1,
+      };
       if (event.key in targets && inView) { event.preventDefault(); go(targets[event.key]); }
     }
     function outside(event: PointerEvent) {
@@ -397,9 +385,12 @@ export function GalleryTrack({ children }: { children: ReactNode }) {
     el.dataset.enhanced = "";
     measure();
     followHash();
-    const initialHashFrame = requestAnimationFrame(followHash);
+    const initialHashFrame = requestAnimationFrame(() => {
+      setFrames(cards.map(card => ({ id: card.id, label: card.getAttribute("aria-label") || card.id })));
+      followHash();
+    });
     const observer = new ResizeObserver(measure);
-    observer.observe(cards[0]); observer.observe(stage); observer.observe(atlas);
+    observer.observe(cards[0]); observer.observe(stage);
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", measure);
     window.addEventListener("hashchange", followHash);
@@ -441,15 +432,12 @@ export function GalleryTrack({ children }: { children: ReactNode }) {
   return <section className="galley-gallery" ref={shell} aria-label="个人博客画廊"
     onDragStart={event => { if (event.target instanceof Element && event.target.closest("a,img")) event.preventDefault(); }}>
     <div className="galley-deck-stage">
-      <BambooAtlas world={world} onStation={i => go(i, false)} />
-      <FieldWeather />
-      <button className="galley-atlas-jump" type="button" onClick={() => go(stations.length)}>查看全图 ↗</button>
       <div className="galley-deck-nav"><details ref={menu}>
-        <summary aria-label="栏目导航" title="生长路线导航"><i /></summary>
-        <nav aria-label="画廊章节">{stations.map(({ name }, i) => <button key={name} type="button" onClick={() => go(i)}>{name}</button>)}
+        <summary aria-label="画廊导航" title="画廊导航"><i /></summary>
+        <nav aria-label="画廊章节">{frames.map(({ id, label }, i) => <button key={id} type="button" onClick={() => go(i)}>{label}</button>)}
           <button type="button" className="galley-reel-pause" aria-pressed={pauseLabel} onClick={() => {
             paused.current = !paused.current; setPauseLabel(paused.current); repaint.current();
-          }}>{pauseLabel ? "启动指南针" : "暂停指南针"}</button>
+          }}>{pauseLabel ? "继续旋转" : "暂停旋转"}</button>
           <Link href="/notes">全部文章 ↗</Link><Link href="/search">搜索 ↗</Link>
         </nav>
       </details></div>
@@ -462,6 +450,9 @@ export function GalleryTrack({ children }: { children: ReactNode }) {
         }}>
         {children}
       </div></div>
+      <div className="galley-reel-center" ref={finale} inert>
+        <strong>{name}</strong>
+      </div>
       <div className="galley-deck-meter" aria-hidden="true"><i /></div>
     </div>
   </section>;

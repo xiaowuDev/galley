@@ -18,14 +18,14 @@ export async function SiteIndex({ categorySlug, tag, notes = false }: { category
   if ((categorySlug && !category) || (tag && posts.length === 0)) notFound();
   const articles = posts.map(({ id, slug, title, categorySlug }) => ({ id, slug, title, categorySlug }));
   const profile = about?.kind === "page" ? about : null;
-  const heading = tag ? `标签 · ${tag}` : category?.name ?? "文章树";
+  const heading = tag ? `标签 · ${tag}` : category?.name ?? "文章";
   const unfiled = notes ? articles.filter(article => article.categorySlug === null) : [];
   return <main>
     {isHome ?
       <PortfolioGallery name={site.author || site.name} role={profile?.title} social={profileLinks(profile?.body ?? "")}
         posts={articles} categories={categories} messageURL="/message?from=%2F" />
-      : <div className="galley-tree-page">
-      <div className="galley-tree-page-inner">
+      : <div className="galley-paper-sheet galley-article-page">
+      <div className="galley-article-column">
         <title>{`${heading} · ${site.name}`}</title>
         <SiteHeader section="writing" />
         {notes ? <><ArticleTree articles={articles} categories={categories} />

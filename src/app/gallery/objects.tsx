@@ -1,10 +1,11 @@
 "use client";
 
-import { ViewTransition, useEffect, useRef, useState, type ReactNode } from "react";
+import { ViewTransition, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowUpRight, BookOpen, Search } from "lucide-react";
+import { TechnologyNames } from "./vault-scrub";
 
-function DeskObject({ className, href, label, children }: { className: string; href: string; label: string; children: ReactNode }) {
+function DeskObject({ className, href, label, children }: { className: string; href?: string; label?: string; children: ReactNode }) {
   const node = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; dx: number; dy: number } | null>(null);
   const moved = useRef(false);
@@ -28,19 +29,27 @@ function DeskObject({ className, href, label, children }: { className: string; h
       ]);
     }} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
     onClickCapture={e => { if (moved.current) { e.preventDefault(); moved.current = false; } }}>
-    <Link href={href} aria-label={label} draggable={false}>{children}</Link>
+    {href ? <Link href={href} aria-label={label} draggable={false}>{children}</Link> : children}
   </div>;
 }
 
 export function Desk({ name, firstPost }: { name: string; firstPost?: { id: string; title: string; slug: string } }) {
+  const [showStack, setShowStack] = useState(false);
+  const stackId = useId();
   return <>
-    <DeskObject href="/stack" label="打开技术与框架" className="galley-desk-ticket"><b>FULL STACK</b><small>Java / Python / Rust</small></DeskObject>
+    <DeskObject className="galley-desk-ticket">
+      <button type="button" aria-label="FULL STACK 技术名称" aria-expanded={showStack} aria-controls={stackId}
+        onClick={event => { if (!event.defaultPrevented) setShowStack(open => !open); }}>
+        <b>FULL STACK</b><small>Java / Python / Rust</small>
+      </button>
+    </DeskObject>
     <DeskObject href="#intro" label="查看自我介绍" className="galley-desk-tag"><small>自我介绍</small><b>{name}</b></DeskObject>
     <DeskObject href="/notes" label="查看全部文章" className="galley-desk-card"><span>文章索引</span><i aria-hidden="true" /></DeskObject>
     <DeskObject href={firstPost ? "/posts/" + firstPost.slug : "/notes"} label={firstPost?.title ?? "打开手记"} className="galley-desk-book"><BookOpen aria-hidden="true"/>
       {firstPost ? <ViewTransition name={`post-title-${firstPost.id}`} share="morph-title" default="none"><span>{firstPost.title}</span></ViewTransition> : <span>写作手记</span>}</DeskObject>
     <DeskObject href="/search" label="搜索本站" className="galley-desk-loupe"><Search aria-hidden="true" /></DeskObject>
-    <DeskObject href="/notes" label="按分类浏览文章" className="galley-desk-print"><i /><small>文章树 <ArrowUpRight size={11}/></small></DeskObject>
+    <DeskObject href="/notes" label="按分类浏览文章" className="galley-desk-print"><i /><small>文章 <ArrowUpRight size={11}/></small></DeskObject>
+    <TechnologyNames id={stackId} hidden={!showStack} className="galley-desk-technologies" />
   </>;
 }
 

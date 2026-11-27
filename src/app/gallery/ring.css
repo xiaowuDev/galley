@@ -1,0 +1,24 @@
+/* The contact panel folds back into the same rail. Keep its edges aligned
+   with the axis used for measuring, including portrait tablets. */
+.galley-gallery[data-orientation="portrait"] .galley-deck-viewport { align-items: flex-start; }
+.galley-gallery[data-orientation="portrait"] .galley-deck-rail {
+  flex-direction: column;
+  width: 100%;
+  align-items: center;
+  padding: calc((100svh - var(--frame-h)) / 2) 0;
+}
+.galley-gallery[data-reel] .galley-deck-stage::after { display: none; }
+.galley-gallery[data-enhanced][data-reel] .galley-deck-viewport::after {
+  content: ""; position: absolute; left: 50%; top: 50%;
+  width: calc(2.044 * var(--reel-radius)); aspect-ratio: 1;
+  transform: translate(-50%,-50%); opacity: 1;
+  border: 1px solid var(--gallery-ink); border-radius: 50%; pointer-events: none;
+  mask-image: repeating-conic-gradient(from calc(var(--reel-sector) / 2),transparent 0deg .5deg,#000 .5deg calc(var(--reel-sector) - .5deg),transparent calc(var(--reel-sector) - .5deg) var(--reel-sector));
+}
+.galley-gallery[data-reel] .galley-reel-center strong {
+  font: 600 clamp(1.15rem,3.7vmin,2.25rem)/1.12 "Bradley Hand","Segoe Print",cursive;
+  letter-spacing: -.035em;
+}
+@media (prefers-reduced-motion: reduce) {
+  .galley-gallery[data-enhanced] :is(.galley-deck-viewport,.galley-deck-rail,.galley-deck-frame) { transition-property: none !important; }
+}

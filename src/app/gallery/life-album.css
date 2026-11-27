@@ -1,0 +1,67 @@
+.galley-deck-frame.galley-photography {
+  display: block; padding: 0; border: 0; background: #fff; color: #171717;
+}
+.galley-gallery .galley-deck-frame.galley-photography::after { content: none; }
+.galley-photography-field {
+  position: absolute; inset: 0; overflow: hidden; container-type: inline-size;
+}
+.galley-photography-print {
+  position: absolute;
+  left: var(--photo-x); top: var(--photo-y); width: var(--photo-width);
+  aspect-ratio: var(--ratio);
+  transform: translate(-50%, -50%);
+}
+.galley-photography .galley-photography-print .galley-image {
+  position: relative; display: block; width: 100%; height: 100%; margin: 0;
+}
+.galley-photography .galley-photography-print .galley-image-button {
+  display: block; width: 100%; height: 100%; background: transparent;
+  border: 0; border-radius: 0; padding: 0; cursor: zoom-in;
+}
+.galley-photography .galley-photography-print .galley-image img {
+  display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 0;
+}
+.galley-photography .galley-image-button:focus-visible,
+.galley-photography-note summary:focus-visible { outline: 2px solid #2345ce; outline-offset: 4px; }
+.galley-photography-note { position: absolute; z-index: 2; bottom: 3%; right: 3%; }
+.galley-photography-note summary {
+  display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer; list-style: none;
+}
+.galley-photography-note summary::-webkit-details-marker { display: none; }
+.galley-photography-note summary span {
+  display: grid; place-items: center; width: clamp(20px, 3.4cqw, 36px); aspect-ratio: 1;
+  border-radius: 50%; background: #fff689; color: #171717; font: 500 14px/1 var(--font-ui);
+}
+.galley-photography-note[open] summary span { transform: rotate(45deg); }
+.galley-photography-note p {
+  position: absolute; bottom: 100%; right: 0; width: min(17em, 74cqw);
+  margin: 0; padding: .85em 1em; background: #fff; border-top: 1px solid #171717;
+  font: 430 clamp(.8rem, 1.4cqw, 1rem)/1.7 var(--font-ui);
+}
+
+@media (orientation: landscape) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .galley-photography-print {
+    animation: galley-photo-travel var(--duration) linear var(--delay) infinite paused;
+  }
+  .galley-gallery:not([data-folding],[data-motion-hidden]) .galley-photography-field[data-visible] .galley-photography-print {
+    animation-play-state: running;
+  }
+  .galley-photography-field:has(:focus-visible) .galley-photography-print { animation: none; }
+  .galley-photography .galley-photography-print .galley-image {
+    translate: calc(var(--px, 0) * var(--depth)) calc(var(--py, 0) * var(--depth) * .25);
+    transition: translate 220ms ease-out;
+  }
+  .galley-photography-print .galley-image::after {
+    position: absolute; inset: 0; content: ""; background: white;
+    opacity: var(--fog); pointer-events: none;
+  }
+  .galley-photography-print .galley-image:focus-within::after { opacity: 0; }
+  @keyframes galley-photo-travel {
+    from { transform: translate3d(calc(-50% + var(--from)), -50%, 0); }
+    to { transform: translate3d(calc(-50% + var(--to)), -50%, 0); }
+  }
+}
+
+@media (orientation: portrait) {
+  .galley-photography-print { left: var(--phone-x); top: var(--phone-y); width: var(--phone-width); }
+}

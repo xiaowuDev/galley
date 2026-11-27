@@ -50,7 +50,7 @@ function Archive({ library, category, search }: { library: Library; category?: s
     messageURL={library.siteURL ? library.siteURL + "/message?from=%2F" : undefined} siteURL={library.siteURL} />;
   if (!search) {
     const unfiled = articles.filter(article => article.categorySlug === null);
-    return <div className="galley-tree-page"><div className="galley-tree-page-inner"><Header library={library} />
+    return <div className="galley-paper-sheet galley-article-page"><div className="galley-article-column"><Header library={library} />
       {category ? <ArticleBranch title={library.categories.find(c => c.slug === category)?.name ?? category} articles={articles} />
         : <><ArticleTree articles={articles} categories={library.categories}/>
           {unfiled.length > 0 && <ArticleBranch title="未分类" articles={unfiled} id="unfiled" />}</>}

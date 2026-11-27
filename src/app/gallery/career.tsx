@@ -12,26 +12,32 @@ const stages = [
 export function Career() {
   const [selected, setSelected] = useState(stages.length - 1);
   const stage = stages[selected];
-  return <section id="career" className="galley-deck-frame galley-career" aria-label="工作轨迹">
-    <h2>工作轨迹</h2>
-    <div className="galley-career-body">
-      <div className="galley-career-track">
-        <div className="galley-career-line" aria-hidden="true" />
-        <ol className="galley-career-stops" style={{ "--stop": selected } as CSSProperties}>
-          {stages.map((item, i) => <li key={item.company}>
-            <button type="button" aria-pressed={selected === i} aria-controls="galley-career-story" onClick={() => setSelected(i)}>
-              <span>{item.when}</span><strong>{item.company}</strong>
-            </button>
-          </li>)}
-        </ol>
+  return <section id="career" className="galley-deck-frame" aria-label="工作轨迹">
+    <details className="galley-career">
+      <summary aria-label="工作轨迹">
+        <span className="galley-career-cover" aria-hidden="true"><span>Colle</span><span>ction</span></span>
+        <span className="galley-career-label">工作轨迹</span>
+        <span className="galley-career-close" aria-hidden="true">×</span>
+      </summary>
+      <div className="galley-career-body">
+        <div className="galley-career-track">
+          <div className="galley-career-line" aria-hidden="true" />
+          <ol className="galley-career-stops" style={{ "--stop": selected } as CSSProperties}>
+            {stages.map((item, i) => <li key={item.company}>
+              <button type="button" aria-pressed={selected === i} aria-controls="galley-career-story" onClick={() => setSelected(i)}>
+                <span>{item.when}</span><strong>{item.company}</strong>
+              </button>
+            </li>)}
+          </ol>
+        </div>
+        <div id="galley-career-story" aria-live="polite" aria-atomic="true">
+          <article key={stage.company}>
+            <h3>{stage.company}</h3><p className="galley-career-role">{stage.role}</p>
+            <p>{stage.note}</p>
+            {stage.website && <a href={stage.website} target="_blank" rel="noreferrer">hainiaolvxing.cn ↗</a>}
+          </article>
+        </div>
       </div>
-      <div id="galley-career-story" aria-live="polite" aria-atomic="true">
-        <article key={stage.company}>
-          <h3>{stage.company}</h3><p className="galley-career-role">{stage.role}</p>
-          <p>{stage.note}</p>
-          {stage.website && <a href={stage.website} target="_blank" rel="noreferrer">hainiaolvxing.cn ↗</a>}
-        </article>
-      </div>
-    </div>
+    </details>
   </section>;
 }

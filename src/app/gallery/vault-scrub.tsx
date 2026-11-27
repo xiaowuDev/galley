@@ -1,14 +1,22 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import Link from "next/link";
+import { useEffect, useRef, type ComponentProps } from "react";
+import { families } from "../about/tech-stack";
+import "./vault.css";
+
+export function TechnologyNames(props: ComponentProps<"ul">) {
+  return <ul {...props} aria-label="技术名称">
+    {families.map(family => <li key={family.name}>{family.label}</li>)}
+  </ul>;
+}
 
 export function VaultScrub() {
-  const link = useRef<HTMLAnchorElement>(null);
+  const trigger = useRef<HTMLElement>(null);
+  const disclosure = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
-    const host = link.current!;
+    const host = trigger.current!, details = disclosure.current!;
     const eligible = matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
-    const canPlay = () => eligible.matches && navigator.maxTouchPoints === 0;
+    const canPlay = () => eligible.matches && navigator.maxTouchPoints === 0 && !details.open;
     let pair: HTMLVideoElement[] = [];
     let request = 0, frame = 0, near = false, wanted = false, failed = false;
     let cleanSwitch = () => {};
@@ -108,12 +116,14 @@ export function VaultScrub() {
       else { wanted = false; release(); }
     });
     observer.observe(host);
+    details.addEventListener("toggle", configure);
     host.addEventListener("pointerenter", enter);
     host.addEventListener("pointerleave", leave);
     eligible.addEventListener("change", configure);
     document.addEventListener("visibilitychange", configure);
     return () => {
       observer.disconnect();
+      details.removeEventListener("toggle", configure);
       host.removeEventListener("pointerenter", enter);
       host.removeEventListener("pointerleave", leave);
       eligible.removeEventListener("change", configure);
@@ -121,9 +131,10 @@ export function VaultScrub() {
       release();
     };
   }, []);
-  return <Link href="/stack" ref={link} className="galley-word-link galley-vault-link">
-    <span>Vault</span>
-    <div className="galley-vault-strip" aria-hidden="true">Java　 /　 NestJS　 /　 Python　 /　 Rust　 /　 Taro</div>
-    <small>技术与框架 ↗</small>
-  </Link>;
+  return <details className="galley-vault" ref={disclosure}>
+    <summary className="galley-vault-trigger galley-vault-link" ref={trigger} aria-label="Vault 技术名称">
+      <span>Vault</span>
+    </summary>
+    <TechnologyNames className="galley-vault-names" />
+  </details>;
 }
