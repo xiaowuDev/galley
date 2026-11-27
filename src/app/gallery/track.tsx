@@ -61,6 +61,7 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
     let unfoldStart: number | null = null;
     let releaseAngle = 0, angle = 0;
     let clipDirty = true;
+    let previousOutline: string | null = null;
     let lastFold = -1, currentPosition = 0, foldProgress = 0, lastPosition = NaN;
     let clickGuardUntil = 0;
     let pendingY: number | null = null;
@@ -170,7 +171,11 @@ export function GalleryTrack({ children, name }: { children: ReactNode; name: st
       const scale = 1 + (chord / cardWidth - 1) * fold;
       if (clipDirty || fold !== lastFold) {
         clipDirty = false;
-        el!.style.setProperty("--fold-clip", reelOutline(cardWidth, cardHeight, radius, halfAngle, scale, fold));
+        const outline = reelOutline(cardWidth, cardHeight, radius, halfAngle, scale, fold);
+        if (outline !== previousOutline) {
+          for (const card of cards) card.style.clipPath = outline === "none" ? "" : outline;
+          previousOutline = outline;
+        }
         lastFold = fold;
       }
       const shift = -position * step;

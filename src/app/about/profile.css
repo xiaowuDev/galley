@@ -214,7 +214,7 @@
 
 /* 向下收拢并持续旋转，反向滚动后在最后一张展开。 */
 .galley-gallery[data-enhanced] .galley-deck-viewport { position: absolute; inset: 0; padding-block: 0; display: flex; align-items: center; }
-.galley-gallery[data-folding] .galley-deck-frame { filter: none; clip-path: var(--fold-clip,none); box-shadow: 0 0 1px 2px var(--gallery-rule); }
+.galley-gallery[data-folding] .galley-deck-frame { filter: none; box-shadow: 0 0 1px 2px var(--gallery-rule); }
 .galley-gallery[data-folding] .galley-deck-viewport::before,.galley-gallery[data-folding] .galley-deck-viewport::after { opacity: 0; }
 .galley-reel-center { position: absolute; z-index: 5; top: 50%; left: 50%; transform: translate(-50%,-50%); text-align: center; display: grid; justify-items: center; opacity: 0; visibility: hidden; }
 .galley-gallery[data-reel] .galley-reel-center { visibility: visible; opacity: 1; }
